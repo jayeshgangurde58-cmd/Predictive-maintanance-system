@@ -8,6 +8,25 @@
 <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/responsive.css">
+<style>
+  .charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--s-5);
+    margin-bottom: var(--s-6);
+  }
+  @media (max-width: 900px) {
+    .charts-grid { grid-template-columns: 1fr; }
+  }
+  .toolbar-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+    margin-bottom: var(--s-3);
+  }
+</style>
 </head>
 <body data-page="results">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -15,7 +34,7 @@
 <main class="main" id="main">
   <div class="page-header">
     <div class="page-header__text">
-      <h1 class="page-header__title">Analysis Results</h1>
+      <h1 class="page-header__title">Fleet Analysis Results</h1>
       <p class="page-header__sub" id="dataset-info"></p>
     </div>
   </div>
@@ -28,7 +47,7 @@ import './js/app.js';
 import { getResults } from './js/api.js';
 import { $, el, mount, clear } from './js/util/dom.js';
 import { int, num } from './js/util/format.js';
-import { horizontalBars, chartFrame, RISK_MARK, riskPill } from './js/charts.js';
+import { horizontalBars, frameFrom, RISK_MARK, riskPill, SERIES_CLASS } from './js/charts.js';
 
 const results = getResults();
 const container = $('#content-container');
@@ -36,81 +55,218 @@ const container = $('#content-container');
 if (!results) {
   mount(container, el('div', { class: 'empty' }, [
     el('div', { class: 'empty__title' }, 'No analysis results found.'),
-    el('div', { class: 'empty__msg' }, 'Please upload a dataset to run an analysis.'),
-    el('a', { class: 'btn btn--primary empty__action', href: 'upload.html' }, 'Go to Upload')
+    el('div', { class: 'empty__msg' }, 'Please upload a dataset or run the demo dataset to view fleet predictions.'),
+    el('a', { class: 'btn btn--primary empty__action', href: 'upload.html' }, 'Go to Bulk Analysis')
   ]));
 } else {
-  $('#dataset-info').textContent = `${results.datasetName} · ${int(results.summary.analysed)} records`;
+  const s = results.summary || {};
+  const records = results.records || [];
+  const medRul = s.medianRulHours ? `${int(s.medianRulHours)} hrs (~${Math.round(s.medianRulHours / 24)}d)` : (s.unknownSchemaDetected ? 'Unavailable (Unknown Schema)' : '—');
+  const schemaText = results.detectedSchema ? ` · Schema: ${results.detectedSchema}` : '';
+  $('#dataset-info').textContent = `${results.datasetName} · ${int(s.analysed)} records · ${results.featureCount || 13} parameters${schemaText} · Model: ${results.model || 'ML'} · Median RUL: ${medRul}`;
 
-  const s = results.summary;
-  
-  // Row of 4 stats
-  const statRow = el('div', { class: 'row-4', style: 'margin-bottom: var(--s-6); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s-4);' }, [
+  if ((s.unknownMachineCount > 0) || s.unknownSchemaDetected || (results.unrecognizedColumns && results.unrecognizedColumns.length > 0) || (s.oodRecordCount > 0)) {
+    const msgs = [];
+    if (s.unknownSchemaDetected) {
+      msgs.push('Uploaded CSV schema does not match SENTINEL Fleet 13-feature, UCI AI4I 2020, or UCI MetroPT-3 telemetry schemas. Executed UnknownMachineEngine generic threshold screening instead of calibrated OEM ML.');
+    }
+    if (s.unknownMachineCount > 0) {
+      const fList = (results.unknownMachineTypes || []).join(', ');
+      msgs.push(`${int(s.unknownMachineCount)} row(s) belong to Unknown Machine type(s) not in the 8 trained families (${fList}); OEM Remaining Useful Life & ML probabilities are unverified.`);
+    }
+    if (results.unrecognizedColumns && results.unrecognizedColumns.length > 0) {
+      msgs.push(`Ignored unrecognized CSV column(s): ${results.unrecognizedColumns.join(', ')}.`);
+    }
+    if (s.oodRecordCount > 0) {
+      msgs.push(`${int(s.oodRecordCount)} row(s) contain Out-Of-Distribution sensor values beyond trained telemetry bounds.`);
+    }
+    mount(container, el('div', { class: 'card section', style: 'border-left: 4px solid var(--risk-medium); background: var(--risk-medium-tint); margin-bottom: var(--s-5);' }, [
+      el('strong', { style: 'color: var(--risk-medium-ink); display: block; margin-bottom: 4px;' }, 'Unknown Machine Data & Data-Quality Notice'),
+      el('ul', { style: 'margin: 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--ink);' }, msgs.map(m => el('li', { style: 'list-style: disc;' }, m)))
+    ]));
+  }
+
+  // 1. KPI Summary Strip
+  const statRow = el('div', { style: 'margin-bottom: var(--s-6); display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--s-4);' }, [
     el('div', { class: 'stat' }, [
       el('div', { class: 'stat__value' }, int(s.analysed)),
-      el('div', { class: 'stat__label' }, 'Total Records')
+      el('div', { class: 'stat__label' }, 'Equipment Analysed')
     ]),
     el('div', { class: 'stat' }, [
       el('div', { class: 'stat__value', style: 'color: var(--risk-critical);' }, int(s.critical)),
-      el('div', { class: 'stat__label' }, 'Critical Risk')
+      el('div', { class: 'stat__label' }, 'Critical Distress')
     ]),
     el('div', { class: 'stat' }, [
       el('div', { class: 'stat__value', style: 'color: var(--risk-high);' }, int(s.high)),
       el('div', { class: 'stat__label' }, 'High Risk')
     ]),
     el('div', { class: 'stat' }, [
-      el('div', { class: 'stat__value', style: 'color: var(--risk-medium);' }, int(s.medium + s.low)),
-      el('div', { class: 'stat__label' }, 'Medium / Low Risk')
+      el('div', { class: 'stat__value', style: 'color: var(--accent-ink);' }, s.shortRulCount != null ? int(s.shortRulCount) : int(s.medium + s.low)),
+      el('div', { class: 'stat__label' }, s.shortRulCount != null ? 'Urgent RUL (< 7 Days)' : 'Medium / Low Risk')
     ])
   ]);
   mount(container, statRow);
 
-  // Risk distribution chart
-  const riskItems = results.riskDistribution.map(r => ({ label: r.label, value: r.count, cls: RISK_MARK[r.level] }));
-  const riskChart = horizontalBars({ items: riskItems, max: s.analysed, ariaLabel: 'Risk distribution' });
-  const chartEl = chartFrame({ title: 'Risk Distribution', plot: riskChart.svg, table: riskChart.table, note: 'Every bar directly labelled.' });
-  mount(container, el('div', { style: 'margin-bottom: var(--s-6);' }, chartEl));
+  // 2. Charts Grid (4 visual SVG charts with Table view toggles & tooltips)
+  const chartsGrid = el('div', { class: 'charts-grid' });
 
-  // Table with tabs
-  const tabWrap = el('div', { class: 'tabs', role: 'tablist' });
-  const levels = ['All', 'Critical', 'High', 'Medium', 'Low'];
+  // Chart A: Fleet Risk Distribution
+  const riskItems = (results.riskDistribution || []).map(r => ({ label: r.label, value: r.count, cls: RISK_MARK[r.level] }));
+  const riskPrim = horizontalBars({ items: riskItems, max: Math.max(1, s.analysed), ariaLabel: 'Fleet risk distribution', tableHead: ['Risk Level', 'Count'] });
+  mount(chartsGrid, frameFrom(riskPrim, {
+    title: 'Fleet Risk Distribution',
+    sub: 'Machine count across critical, high, medium, and low risk levels'
+  }));
+
+  // Chart B: Fleet Remaining Useful Life (RUL) Horizon Breakdown
+  let rulCrit = 0, rulUrgent = 0, rulMod = 0, rulHealthy = 0;
+  records.forEach(r => {
+    const h = Number(r.rulHours ?? 9999);
+    if (h < 48) rulCrit++;
+    else if (h < 168) rulUrgent++;
+    else if (h < 720) rulMod++;
+    else rulHealthy++;
+  });
+  const rulHorizonPrim = horizontalBars({
+    items: [
+      { label: '< 2 Days (Critical)', value: rulCrit, cls: 'mark-critical' },
+      { label: '2–7 Days (Urgent)', value: rulUrgent, cls: 'mark-high' },
+      { label: '7–30 Days (Monitor)', value: rulMod, cls: 'mark-medium' },
+      { label: '> 30 Days (Healthy)', value: rulHealthy, cls: 'mark-low' }
+    ],
+    max: Math.max(1, s.analysed),
+    labelW: 136,
+    ariaLabel: 'Fleet Remaining Useful Life Horizon',
+    tableHead: ['RUL Window', 'Machines']
+  });
+  mount(chartsGrid, frameFrom(rulHorizonPrim, {
+    title: 'Remaining Useful Life (RUL) Horizon',
+    sub: 'How many more days/hours fleet assets can operate safely before service'
+  }));
+
+  // Chart C: Primary Failure Drivers Across Elevated-Risk Machines
+  const driverCounts = {};
+  records.filter(r => r.riskLevel !== 'low').forEach(r => {
+    const f = r.topFactor || 'Other';
+    driverCounts[f] = (driverCounts[f] || 0) + 1;
+  });
+  const topDrivers = Object.entries(driverCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  if (topDrivers.length) {
+    const drvPrim = horizontalBars({
+      items: topDrivers.map(([label, value], i) => ({
+        label: label.length > 22 ? label.slice(0, 20) + '…' : label,
+        value,
+        cls: SERIES_CLASS[i % SERIES_CLASS.length]
+      })),
+      labelW: 150,
+      ariaLabel: 'Primary Failure Risk Drivers',
+      tableHead: ['Telemetry Driver', 'Elevated-Risk Count']
+    });
+    mount(chartsGrid, frameFrom(drvPrim, {
+      title: 'Primary Risk Drivers (Medium / High / Critical)',
+      sub: 'Most frequent dominant TreeSHAP feature raising asset failure risk'
+    }));
+  }
+
+  // Chart D: At-Risk Units by Equipment Family
+  const famRiskCounts = {};
+  records.filter(r => r.riskLevel === 'critical' || r.riskLevel === 'high').forEach(r => {
+    const fam = r.type || 'Other';
+    famRiskCounts[fam] = (famRiskCounts[fam] || 0) + 1;
+  });
+  const topFams = Object.entries(famRiskCounts).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  if (topFams.length) {
+    const famPrim = horizontalBars({
+      items: topFams.map(([label, value], i) => ({
+        label: label.length > 22 ? label.slice(0, 20) + '…' : label,
+        value,
+        cls: 'mark-high'
+      })),
+      labelW: 155,
+      ariaLabel: 'High and Critical Risk Units by Equipment Family',
+      tableHead: ['Equipment Family', 'High/Critical Assets']
+    });
+    mount(chartsGrid, frameFrom(famPrim, {
+      title: 'High & Critical Assets by Equipment Family',
+      sub: 'Equipment classes requiring prioritized maintenance attention'
+    }));
+  }
+
+  mount(container, chartsGrid);
+
+  // 3. Filter Toolbar + Tabs + Records Table
+  const tabWrap = el('div', { class: 'tabs', role: 'tablist', style: 'margin-bottom: 0; border-bottom: 0;' });
+  const levels = ['All', 'Critical', 'High', 'Medium', 'Low', 'Urgent RUL (<7d)'];
   let currentTab = 'All';
-  const tabBtns = levels.map(l => el('button', { 
-    class: 'tabs__tab', 
+  let searchQ = '';
+
+  const tabBtns = levels.map(l => el('button', {
+    class: 'tabs__tab',
     'aria-selected': l === currentTab ? 'true' : 'false',
     role: 'tab',
     onclick: () => setTab(l)
   }, l));
   mount(tabWrap, tabBtns);
-  
+
+  const searchInput = el('input', {
+    type: 'search',
+    class: 'input',
+    placeholder: 'Search equipment, factor, condition...',
+    style: 'max-width: 280px;'
+  });
+  searchInput.addEventListener('input', (e) => {
+    searchQ = e.target.value.toLowerCase().trim();
+    renderTable();
+  });
+
+  const toolbar = el('div', { class: 'toolbar-row', style: 'border-bottom: 1px solid var(--hairline); padding-bottom: var(--s-2); margin-bottom: var(--s-4);' }, [
+    tabWrap,
+    searchInput
+  ]);
   const tableWrap = el('div', { class: 'table-wrap' });
-  
+
   function renderTable() {
     clear(tableWrap);
-    const filtered = currentTab === 'All' 
-      ? results.records 
-      : results.records.filter(r => r.riskLevel.toLowerCase() === currentTab.toLowerCase());
-      
+    let filtered = records;
+    if (currentTab === 'Urgent RUL (<7d)') {
+      filtered = filtered.filter(r => Number(r.rulHours ?? 9999) < 168);
+    } else if (currentTab !== 'All') {
+      filtered = filtered.filter(r => (r.riskLevel || '').toLowerCase() === currentTab.toLowerCase());
+    }
+    if (searchQ) {
+      filtered = filtered.filter(r =>
+        `${r.id} ${r.type} ${r.conditionStatus || ''} ${r.topFactor || ''} ${r.inspectionAreaLabel || ''}`.toLowerCase().includes(searchQ)
+      );
+    }
+
     const thead = el('thead', {}, [
       el('tr', {}, [
         el('th', {}, 'Equipment'),
         el('th', {}, 'Risk'),
         el('th', { class: 'num' }, 'Score'),
-        el('th', {}, 'Status'),
+        el('th', {}, 'Current Condition'),
+        el('th', {}, 'Est. Remaining Life (RUL)'),
         el('th', {}, 'Main Factor'),
         el('th', {}, 'Inspection Area'),
         el('th', {}, 'Action')
       ])
     ]);
-    
-    const tbody = el('tbody', {}, filtered.map(r => {
+
+    const tbody = el('tbody', {}, filtered.slice(0, 250).map(r => {
       const isRisk = r.modelStatus === 'At Risk';
-      const machineName = r.type ? `${r.type} Series (${r.id})` : r.id;
+      const machineName = r.type ? `${r.type} (${r.id})` : r.id;
+      const condText = r.conditionStatus || (isRisk ? 'At Risk' : 'Normal Operation');
+      const rulText = r.rulHours != null ? `${int(r.rulHours)} hrs (~${r.rulDays ?? Math.round(r.rulHours / 24)}d)` : (r.rulStatus || 'Unavailable');
       return el('tr', {}, [
-        el('td', {}, machineName),
+        el('td', {}, [
+          machineName,
+          r.isUnknownMachine ? el('span', { class: 'badge', style: 'margin-left: 6px; background: var(--risk-medium-tint); color: var(--risk-medium-ink); border-color: #fde68a;' }, 'Unknown Machine') : null,
+          r.isOOD ? el('span', { class: 'badge', style: 'margin-left: 6px; background: var(--risk-high-tint); color: var(--risk-high-ink);' }, 'OOD') : null
+        ]),
         el('td', {}, [riskPill(r.riskLevel)]),
         el('td', { class: 'num' }, `${num(r.probability * 100, 1)} / 100`),
-        el('td', {}, isRisk ? 'At Risk' : 'Normal Operation'),
+        el('td', {}, condText),
+        el('td', { style: 'font-weight: 600; color: var(--accent-ink);' }, rulText),
         el('td', {}, r.topFactor || '—'),
         el('td', {}, r.inspectionAreaLabel || '—'),
         el('td', {}, [
@@ -118,17 +274,20 @@ if (!results) {
         ])
       ]);
     }));
-    
+
     mount(tableWrap, el('table', { class: 'table' }, [thead, tbody]));
+    if (filtered.length > 250) {
+      mount(tableWrap, el('div', { style: 'padding: var(--s-3); font-size: var(--fs-xs); color: var(--ink-hint); text-align: center;' }, `Showing first 250 of ${filtered.length} matching records. Use tabs or search to narrow results.`));
+    }
   }
-  
+
   function setTab(tab) {
     currentTab = tab;
     tabBtns.forEach(btn => btn.setAttribute('aria-selected', btn.textContent === tab ? 'true' : 'false'));
     renderTable();
   }
 
-  mount(container, tabWrap);
+  mount(container, toolbar);
   mount(container, tableWrap);
   renderTable();
 }

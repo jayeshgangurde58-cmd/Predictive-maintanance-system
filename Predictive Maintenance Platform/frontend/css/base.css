@@ -14,116 +14,114 @@
   color-scheme: light;
 
   /* --- surfaces & ink ---------------------------------------------------- */
-  --page:            #f9f9f7;   /* page plane                               */
-  --surface:         #fcfcfb;   /* card / chart surface                     */
-  --surface-sunken:  #f2f1ed;   /* table header, inset panels               */
-  --surface-hover:   #f0efec;   /* row hover, ghost button hover            */
+  --page:            #f1f5f9;   /* cool slate page canvas                   */
+  --surface:         #ffffff;   /* pure elevated card surface               */
+  --surface-sunken:  #f8fafc;   /* inset panels, table headers              */
+  --surface-hover:   #f1f5f9;   /* row hover, ghost button hover            */
+  --surface-2:       #e2e8f0;
 
-  --ink:             #0b0b0b;   /* primary text                             */
-  --ink-2:           #52514e;   /* secondary text                           */
-  --ink-hint:        #6e6c67;   /* hint / caption TEXT — AA on all surfaces  */
-  --ink-muted:       #898781;   /* chart axis ticks & tick labels ONLY.
-                                   3.4:1 — a graphical token, not a text one.
-                                   Never use it for UI copy; use --ink-hint. */
+  --ink:             #0f172a;   /* primary slate ink                        */
+  --ink-2:           #475569;   /* secondary text                           */
+  --ink-hint:        #64748b;   /* hint / caption TEXT — AA on all surfaces */
+  --ink-muted:       #64748b;   /* chart axis ticks & tick labels           */
 
-  --hairline:        #e1e0d9;   /* gridline / divider                       */
-  --baseline:        #c3c2b7;   /* chart baseline, stronger divider         */
-  --ring:            rgba(11, 11, 11, 0.10);  /* card border                */
+  --text-secondary:  #475569;
+  --text-sm:         13px;
+  --text-lg:         17px;
 
-  /* --- accent -----------------------------------------------------------
-     --accent is series-1 and is validated as a chart colour; it must not be
-     re-stepped. White text on it measures 4.42:1, which is below AA for
-     normal text, so filled controls use --accent-solid (5.39:1) instead and
-     --accent stays the identity/mark colour.                                */
-  --accent:          #2a78d6;
-  --accent-solid:    #256abf;   /* filled button bg — white on it is 5.39:1  */
-  --accent-ink:      #184f95;   /* accent text on a tint background          */
-  --accent-tint:     #cde2fb;
-  --accent-hover:    #1c5cab;
-  --accent-active:   #184f95;
+  --hairline:        #e2e8f0;   /* gridline / divider                       */
+  --baseline:        #cbd5e1;   /* chart baseline, input borders            */
+  --ring:            rgba(15, 23, 42, 0.08);  /* crisp card ring            */
 
-  /* --- risk / status ramp (FIXED — never themed, never reused as series) --
-     Icon + label always accompany these. Colour never carries meaning alone.
-     Contrast ratios against --surface are noted; the sub-3:1 pair is the
-     documented reason the icon+label pairing is mandatory.                  */
-  --risk-critical:      #d03b3b;   /* 4.68:1 */
-  --risk-high:          #ec835a;   /* 2.57:1 — icon + label required */
-  --risk-medium:        #fab219;   /* 1.79:1 — icon + label required */
-  --risk-low:           #0ca30c;   /* 3.27:1 */
+  /* --- cobalt engineering accent ----------------------------------------- */
+  --accent:          #2563eb;
+  --accent-solid:    #1d4ed8;
+  --accent-ink:      #1e40af;
+  --accent-tint:     #eff6ff;
+  --accent-hover:    #1e40af;
+  --accent-active:   #1e3a8a;
 
-  /* Readable text steps of the same four roles, for label text on --surface */
-  --risk-critical-ink:  #a52626;
-  --risk-high-ink:      #8f4622;
-  --risk-medium-ink:    #7a5300;
-  --risk-low-ink:       #006300;
+  /* --- risk / status ramp (high contrast semantic palette) --------------- */
+  --risk-critical:      #dc2626;
+  --risk-high:          #ea580c;
+  --risk-medium:        #d97706;
+  --risk-low:           #059669;
 
-  /* Faint tints for pill backgrounds */
-  --risk-critical-tint: #fbeaea;
-  --risk-high-tint:     #fdeee7;
-  --risk-medium-tint:   #fdf3dc;
-  --risk-low-tint:      #e6f5e6;
+  --risk-critical-ink:  #991b1b;
+  --risk-high-ink:      #9a3412;
+  --risk-medium-ink:    #92400e;
+  --risk-low-ink:       #065f46;
+
+  --risk-critical-tint: #fef2f2;
+  --risk-high-tint:     #fff7ed;
+  --risk-medium-tint:   #fffbeb;
+  --risk-low-tint:      #ecfdf5;
 
   /* --- categorical series (the ML models) — FIXED ORDER, NEVER CYCLED ---- */
-  --series-1: #2a78d6;   /* blue   */
-  --series-2: #eb6834;   /* orange */
-  --series-3: #1baf7a;   /* aqua   */
-  --series-4: #eda100;   /* yellow */
+  --series-1: #2563eb;   /* cobalt blue */
+  --series-2: #ea580c;   /* orange      */
+  --series-3: #0d9488;   /* teal        */
+  --series-4: #d97706;   /* amber       */
 
-  /* --- sequential (confusion matrix): one hue, light -> dark ------------- */
-  --seq-100: #cde2fb;
-  --seq-200: #9ec5f4;
-  --seq-300: #6da7ec;
-  --seq-400: #3987e5;
-  --seq-500: #256abf;
-  --seq-600: #184f95;
-  --seq-700: #0d366b;
+  /* --- sequential (confusion matrix) ------------------------------------- */
+  --seq-100: #dbeafe;
+  --seq-200: #bfdbfe;
+  --seq-300: #93c5fd;
+  --seq-400: #60a5fa;
+  --seq-500: #2563eb;
+  --seq-600: #1d4ed8;
+  --seq-700: #1e3a8a;
 
-  /* --- diverging (SHAP): blue <-> red, neutral gray midpoint ------------- */
-  --div-neg-3: #184f95;   /* strongly reduces risk */
-  --div-neg-2: #3987e5;
-  --div-neg-1: #9ec5f4;
-  --div-mid:   #f0efec;   /* neutral — NOT a hue */
-  --div-pos-1: #eeb0b0;
-  --div-pos-2: #dc6a6a;
-  --div-pos-3: #b02f2f;   /* strongly raises risk */
+  /* --- diverging (SHAP): blue <-> crimson, neutral gray midpoint --------- */
+  --div-neg-3: #1e40af;
+  --div-neg-2: #3b82f6;
+  --div-neg-1: #93c5fd;
+  --div-mid:   #f1f5f9;
+  --div-pos-1: #fca5a5;
+  --div-pos-2: #ef4444;
+  --div-pos-3: #b91c1c;
 
   /* --- typography ------------------------------------------------------- */
-  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font:      'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, "Cascadia Mono", Consolas, monospace;
 
-  --fs-display: 32px;
-  --fs-h1:      24px;
-  --fs-h2:      18px;
+  --fs-display: 34px;
+  --fs-h1:      26px;
+  --fs-h2:      19px;
   --fs-body:    15px;
-  --fs-sm:      13px;
-  --fs-xs:      11px;
+  --fs-sm:      13.5px;
+  --fs-xs:      11.5px;
 
-  --lh-tight: 1.2;
-  --lh-body:  1.55;
+  --lh-tight: 1.22;
+  --lh-body:  1.6;
 
   /* --- space (4px base) -------------------------------------------------- */
   --s-1:  4px;
   --s-2:  8px;
   --s-3: 12px;
   --s-4: 16px;
+  --s-5: 20px;
   --s-6: 24px;
   --s-8: 32px;
   --s-12: 48px;
 
   /* --- radius ----------------------------------------------------------- */
-  --r-sm:   4px;   /* data-mark ends */
-  --r-md:   6px;   /* cards, inputs, buttons */
-  --r-pill: 999px; /* pills only */
+  --r-sm:   6px;
+  --r-md:   10px;
+  --r-lg:   14px;
+  --r-pill: 999px;
 
-  /* --- one shadow token, used sparingly --------------------------------- */
-  --shadow: 0 1px 2px rgba(11, 11, 11, 0.06);
+  /* --- elevation -------------------------------------------------------- */
+  --shadow:    0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -4px rgba(15, 23, 42, 0.04);
 
   /* --- layout ----------------------------------------------------------- */
-  --topbar-h:    56px;
-  --content-max: 1280px;
+  --topbar-h:    62px;
+  --content-max: 1320px;
 
-  /* --- motion (§31) ----------------------------------------------------- */
-  --dur-fast: 120ms;
-  --dur:      200ms;
+  /* --- motion ----------------------------------------------------------- */
+  --dur-fast: 140ms;
+  --dur:      220ms;
   --ease:     cubic-bezier(0.2, 0, 0.2, 1);
 }
 

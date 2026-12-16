@@ -26,16 +26,17 @@
     <div class="card">
       <div class="card__eyebrow">Upload CSV</div>
       <div class="card__body">
-        <div class="field">
-          <label class="field__label" for="file-upload">Select a file (max 1000 records)</label>
+        <div class="field" style="margin-bottom: var(--s-2);">
+          <label class="field__label" for="file-upload">Select a file (max 1,000 rows)</label>
           <input type="file" id="file-upload" class="input" accept=".csv">
         </div>
+        <p style="font-size: var(--fs-xs); color: var(--ink-hint); margin: 0;">Auto-detects Fleet 13-feature, AI4I 2020, MetroPT-3, or Custom/Unknown CSVs.</p>
       </div>
     </div>
     <div class="card">
       <div class="card__eyebrow">Demo Dataset</div>
       <div class="card__body">
-        <p class="stat__sub" style="margin-bottom: var(--s-3);">Use the built-in demo dataset containing synthetic machine telemetry.</p>
+        <p class="stat__sub" style="margin-bottom: var(--s-3);">Load the 13-feature fleet sample dataset across 8 equipment families.</p>
         <div class="cluster">
           <select id="demo-size" class="input" style="max-width: 120px;">
             <option value="1000">1000 records</option>
@@ -55,7 +56,7 @@
       <div class="kv__row"><span class="kv__key">Dataset</span><span class="kv__val" id="modal-filename"></span></div>
       <div class="kv__row"><span class="kv__key">Records</span><span class="kv__val" id="modal-records"></span></div>
       <div class="kv__row"><span class="kv__key">Features</span><span class="kv__val" id="modal-features"></span></div>
-      <div class="kv__row" style="align-items: center;">
+      <div class="kv__row" id="modal-model-row" style="align-items: center;">
         <span class="kv__key">Model Strategy</span>
         <span class="kv__val">
           <select id="modal-model-select" class="input" style="padding: 4px; font-size: 13px;">
@@ -67,6 +68,10 @@
           </select>
         </span>
       </div>
+      <div class="kv__row" id="modal-multi-row" style="display: none;">
+        <span class="kv__key">Models</span>
+        <span class="kv__val">Multi-Machine Failure Classifier + RUL Regressor</span>
+      </div>
     </div>
     <div class="cluster cluster--between">
       <button type="button" id="modal-cancel" class="btn btn--secondary">Cancel</button>
@@ -77,8 +82,7 @@
 <footer id="site-footer"></footer>
 <script type="module">
 import './js/app.js';
-import { profileDataset, getModelPerformance } from './js/api.js';
-import { clearFlow } from './js/api.js';
+import { profileDataset, clearFlow } from './js/api.js';
 import { el, mount, clear, params, $ } from './js/util/dom.js';
 import { int } from './js/util/format.js';
 
@@ -98,7 +102,23 @@ async function handleProfile(input) {
     $('#modal-filename').textContent = dataset.name;
     $('#modal-records').textContent = int(profile.counts.records);
     $('#modal-features').textContent = int(profile.columns.length);
-    
+
+    const headers = profile.header || [];
+    const isMulti = headers.some(h => ['Machine_Family', 'Sensor_Vibration_mm_s', 'Power_kW'].includes(h));
+    const isMetro = !isMulti && ['TP2', 'TP3', 'Oil_temperature', 'Motor_current', 'Reservoirs', 'DV_pressure'].filter(c => headers.includes(c)).length >= 3;
+    const isAi4i = !isMulti && !isMetro && ['Air temperature [K]', 'Process temperature [K]', 'Rotational speed [rpm]', 'Torque [Nm]', 'Tool wear [min]'].every(c => headers.includes(c));
+    $('#modal-model-row').style.display = isAi4i ? '' : 'none';
+    $('#modal-multi-row').style.display = isAi4i ? 'none' : '';
+    const multiVal = $('#modal-multi-row .kv__val');
+    if (multiVal) {
+      multiVal.textContent = isMetro
+        ? 'UCI MetroPT-3 Mapped Compressor ML + RUL'
+        : isMulti
+        ? 'Multi-Machine Failure Classifier + RUL Regressor'
+        : 'Unknown / Custom Schema Heuristic Screener';
+    }
+    if (!isAi4i) $('#modal-model-select').value = 'auto';
+
     modal.showModal();
   } catch (err) {
     const alert = el('div', { class: 'alert', style: 'margin-bottom: var(--s-4);' }, [

@@ -15,13 +15,9 @@
 <main class="main" id="main">
   <div class="page-header">
     <div class="page-header__text">
-      <h1 class="page-header__title">Model Performance</h1>
-      <p class="page-header__sub">Trained on the AI4I 2020 predictive maintenance dataset.</p>
+      <h1 class="page-header__title">Model Performance &amp; Benchmarks</h1>
+      <p class="page-header__sub">Evaluated by PR-AUC, ROC-AUC, F1, and R² across Fleet, AI4I 2020, and Per-Family models.</p>
     </div>
-  </div>
-  
-  <div class="info-note" style="margin-bottom: var(--s-6);">
-    <strong>Class Imbalance Note:</strong> With roughly a 9:1 healthy-to-failure ratio, a model that predicts 'no failure' for every record would still score ~0.90 accuracy while catching zero failures. That is why the comparison leads with Precision, Recall, F1 and PR-AUC, and de-emphasises Accuracy.
   </div>
 
   <div id="content-container"></div>
@@ -41,6 +37,61 @@ const container = document.getElementById('content-container');
     const perf = await getModelPerformance();
     const models = perf.models;
     const selected = perf.selection.selected;
+    const fleet = perf.fleetMetrics;
+
+    if (fleet && fleet.classifier && fleet.rul_regressor) {
+      const clf = fleet.classifier;
+      const rul = fleet.rul_regressor;
+      const evalList = Array.isArray(fleet.models_evaluated) ? fleet.models_evaluated : [];
+      mount(container, el('div', { class: 'card section' }, [
+        el('div', { class: 'card__head' }, [
+          el('div', {}, [
+            el('h2', { class: 'card__title' }, 'Multi-Machine Fleet Risk & Remaining Useful Life (13-Feature Production Models)'),
+            el('div', { style: 'font-size: var(--fs-xs); color: var(--ink-hint); margin-top: 2px;' }, `Powers Bulk Fleet CSV & MetroPT-3 scoring across all 8 industrial families (${fleet.feature_count} telemetry features)`)
+          ]),
+          el('span', { class: 'badge badge--accent' }, 'Active Bulk Pipeline')
+        ]),
+        el('div', { class: 'tile-row' }, [
+          el('div', { class: 'stat' }, [
+            el('div', { class: 'stat__value', style: 'color: var(--accent-ink); font-size: 22px;' }, num(clf.pr_auc, 3)),
+            el('div', { class: 'stat__label' }, `Classifier PR-AUC (${clf.name})`)
+          ]),
+          el('div', { class: 'stat' }, [
+            el('div', { class: 'stat__value', style: 'color: var(--ink); font-size: 22px;' }, num(clf.roc_auc, 3)),
+            el('div', { class: 'stat__label' }, 'Classifier ROC-AUC')
+          ]),
+          el('div', { class: 'stat' }, [
+            el('div', { class: 'stat__value', style: 'color: var(--risk-low-ink); font-size: 22px;' }, num(rul.r2, 3)),
+            el('div', { class: 'stat__label' }, `RUL Regressor R² (${rul.name})`)
+          ]),
+          el('div', { class: 'stat' }, [
+            el('div', { class: 'stat__value', style: 'font-size: 22px;' }, `${num(rul.mae_hours, 1)} hrs`),
+            el('div', { class: 'stat__label' }, 'RUL Mean Absolute Error (MAE)')
+          ])
+        ]),
+        evalList.length ? el('div', { style: 'margin-top: var(--s-4);' }, [
+          el('div', { style: 'font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; color: var(--ink-hint); margin-bottom: 6px;' }, '4-Algorithm Fleet Classification Benchmark (13 Features)'),
+          el('div', { class: 'table-wrap' }, [
+            el('table', { class: 'table' }, [
+              el('thead', {}, [el('tr', {}, [
+                el('th', {}, 'Classifier'),
+                el('th', { class: 'num' }, 'PR-AUC'),
+                el('th', { class: 'num' }, 'ROC-AUC'),
+                el('th', { class: 'num' }, 'F1'),
+                el('th', { class: 'num' }, 'Accuracy')
+              ])]),
+              el('tbody', {}, evalList.map(ev => el('tr', { class: ev.name === clf.name ? 'is-selected' : '' }, [
+                el('td', {}, [ev.name, ev.name === clf.name ? el('span', { class: 'badge', style: 'margin-left: 8px;' }, 'Deployed (Category-Safe)') : null]),
+                el('td', { class: 'num', style: 'font-weight: 700;' }, num(ev.pr_auc, 4)),
+                el('td', { class: 'num' }, num(ev.roc_auc, 4)),
+                el('td', { class: 'num' }, num(ev.f1, 4)),
+                el('td', { class: 'num' }, num(ev.accuracy, 4))
+              ])))
+            ])
+          ])
+        ]) : null
+      ]));
+    }
 
     // Table
     const thead = el('thead', {}, [
@@ -102,6 +153,41 @@ const container = document.getElementById('content-container');
     }));
 
     mount(container, row);
+
+    const famMetrics = perf.familyMetrics;
+    if (famMetrics && Object.keys(famMetrics).length > 0) {
+      const famRows = Object.values(famMetrics);
+      const fHead = el('thead', {}, [
+        el('tr', {}, [
+          el('th', {}, 'Equipment Family'),
+          el('th', { class: 'num' }, 'Parameters'),
+          el('th', {}, 'Classifier & Regressor'),
+          el('th', { class: 'num' }, 'PR-AUC'),
+          el('th', { class: 'num' }, 'ROC-AUC'),
+          el('th', { class: 'num' }, 'RUL R²'),
+          el('th', { class: 'num' }, 'RUL MAE (hrs)')
+        ])
+      ]);
+      const fBody = el('tbody', {}, famRows.map(fm => el('tr', {}, [
+        el('td', {}, el('strong', {}, fm.family.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()))),
+        el('td', { class: 'num' }, String(fm.feature_count)),
+        el('td', {}, `${fm.classifier} + ${fm.rul_regressor}`),
+        el('td', { class: 'num', style: 'font-weight: 700; color: var(--accent-ink);' }, num(fm.pr_auc, 3)),
+        el('td', { class: 'num' }, num(fm.roc_auc, 3)),
+        el('td', { class: 'num' }, num(fm.rul_r2, 3)),
+        el('td', { class: 'num' }, `${num(fm.rul_mae_hours, 1)}`)
+      ])));
+      mount(container, el('div', { class: 'card section', style: 'margin-top: var(--s-6);' }, [
+        el('div', { class: 'card__head' }, [
+          el('div', {}, [
+            el('h2', { class: 'card__title' }, 'Per-Family Condition & RUL ML Models (All 8 Machine Families)'),
+            el('div', { style: 'font-size: var(--fs-xs); color: var(--ink-hint); margin-top: 2px;' }, 'Dedicated TreeSHAP-compatible classifiers & RUL regressors calibrated against ISO 20816-3, IEC 60034, API 610, AGMA, ASME & ISO 8528 limits')
+          ]),
+          el('span', { class: 'badge badge--accent' }, 'Active Single-Machine Pipeline')
+        ]),
+        el('div', { class: 'table-wrap' }, [el('table', { class: 'table' }, [fHead, fBody])])
+      ]));
+    }
 
   } catch(e) {
     mount(container, el('div', { class: 'alert' }, e.message));

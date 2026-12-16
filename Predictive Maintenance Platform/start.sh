@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 echo "============================================================"
-echo "  ML-Based Predictive Maintenance Platform"
+echo "  SENTINEL PdM — Predictive Maintenance Platform"
 echo "============================================================"
 echo
 
@@ -17,10 +17,22 @@ source .venv/bin/activate
 echo "Installing dependencies..."
 pip install -r requirements.txt -q
 
-if [ ! -f ml_artifacts/selected_model.joblib ]; then
+if [ ! -f ../ml_pipeline/artifacts/model_gradient_boosting.joblib ]; then
     echo
-    echo "Training ML models (first run)..."
-    python prepare_ml.py
+    echo "Training AI4I ML models..."
+    python ../ml_pipeline/train_ai4i_models.py
+fi
+
+if [ ! -f ../ml_pipeline/artifacts/fleet_failure_model.joblib ]; then
+    echo
+    echo "Training Fleet Classifier and RUL Regressor..."
+    python ../ml_pipeline/train_fleet_models.py
+fi
+
+if [ ! -f ../ml_pipeline/artifacts/family_models_metrics.json ]; then
+    echo
+    echo "Training Per-Family ML Classifiers and RUL Regressors..."
+    python ../ml_pipeline/train_family_models.py
 fi
 
 echo

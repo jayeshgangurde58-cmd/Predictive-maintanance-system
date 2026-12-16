@@ -9,98 +9,1201 @@
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/responsive.css">
 <style>
-  .profile-grid { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s-6); }
-  @media (max-width: 800px) { .profile-grid { grid-template-columns: 1fr; } }
-  .prof-img { width: 100%; border-radius: var(--radius-md); margin-bottom: var(--s-4); }
+  .profile-container {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-5);
+  }
+
+  /* --- Top Breadcrumb & Action Bar --- */
+  .profile-topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+    padding-bottom: var(--s-3);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .breadcrumb-nav {
+    display: flex;
+    align-items: center;
+    gap: var(--s-2);
+    font-size: var(--fs-sm);
+    color: var(--ink-2);
+  }
+  .breadcrumb-nav a {
+    color: var(--accent-ink);
+    text-decoration: none;
+  }
+  .breadcrumb-nav a:hover { text-decoration: underline; }
+  .breadcrumb-sep { color: var(--ink-muted); }
+
+  /* --- Identity & Visual Overview Split --- */
+  .hero-card {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: var(--r-md);
+    padding: var(--s-6);
+    box-shadow: var(--shadow);
+  }
+  .hero-split {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: var(--s-6);
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .hero-split { grid-template-columns: 1fr; }
+  }
+  .hero-badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s-2);
+    margin-bottom: var(--s-2);
+  }
+  .hero-title {
+    font-size: var(--fs-display);
+    font-weight: 700;
+    color: var(--ink);
+    line-height: 1.18;
+    margin: 0 0 var(--s-2) 0;
+  }
+  .hero-subtitle {
+    font-size: var(--fs-body);
+    color: var(--accent-ink);
+    font-weight: 600;
+    margin: 0 0 var(--s-3) 0;
+  }
+
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: var(--s-3);
+    padding: var(--s-4);
+    background: var(--surface-sunken);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    margin-top: var(--s-4);
+  }
+  .meta-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .meta-label {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-hint);
+  }
+  .meta-val {
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  /* --- Photo Frame --- */
+  .photo-frame {
+    position: relative;
+    background: #ffffff;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    overflow: hidden;
+    cursor: zoom-in;
+    min-height: 250px;
+    padding: var(--s-3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .photo-img {
+    width: 100%;
+    height: auto;
+    max-height: 310px;
+    object-fit: contain;
+    display: block;
+    transition: transform 0.2s ease;
+  }
+  .photo-frame:hover .photo-img { transform: scale(1.02); }
+  .photo-zoom-hint {
+    position: absolute;
+    bottom: var(--s-2);
+    right: var(--s-2);
+    background: rgba(11, 11, 11, 0.72);
+    color: #ffffff;
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    padding: 3px var(--s-2);
+    border-radius: var(--r-sm);
+    pointer-events: none;
+  }
+  .provenance-strip {
+    margin-top: var(--s-2);
+    padding: var(--s-2) var(--s-3);
+    background: var(--surface-sunken);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-sm);
+    font-size: var(--fs-xs);
+    color: var(--ink-2);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  /* --- Sticky Subnav --- */
+  .subnav-sticky {
+    position: sticky;
+    top: var(--topbar-h);
+    z-index: 15;
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: var(--r-md);
+    box-shadow: 0 2px 4px rgba(11, 11, 11, 0.04);
+    padding: 0 var(--s-2);
+    overflow-x: auto;
+    white-space: nowrap;
+    display: flex;
+    gap: var(--s-1);
+    scrollbar-width: thin;
+  }
+  .subnav-link {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--s-3) var(--s-3);
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--ink-2);
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+    transition: color var(--dur-fast), border-color var(--dur-fast);
+  }
+  .subnav-link:hover {
+    color: var(--ink);
+    border-bottom-color: var(--baseline);
+  }
+  .subnav-link.is-active {
+    color: var(--accent-ink);
+    border-bottom-color: var(--accent);
+  }
+
+  /* --- Section Cards --- */
+  .profile-section {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: var(--r-md);
+    padding: var(--s-6);
+    box-shadow: var(--shadow);
+    scroll-margin-top: calc(var(--topbar-h) + 56px);
+  }
+  .section-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+    padding-bottom: var(--s-3);
+    border-bottom: 1px solid var(--hairline);
+    margin-bottom: var(--s-4);
+  }
+  .section-title {
+    font-size: var(--fs-h2);
+    font-weight: 700;
+    color: var(--ink);
+    margin: 0;
+  }
+  .section-desc {
+    font-size: var(--fs-sm);
+    color: var(--ink-2);
+    line-height: 1.55;
+    margin-bottom: var(--s-4);
+  }
+
+  /* --- Key Highlight Strip --- */
+  .key-metric-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: var(--s-3);
+    margin: var(--s-4) 0;
+  }
+  .metric-card {
+    background: var(--surface-sunken);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    padding: var(--s-3) var(--s-4);
+  }
+  .metric-card-label {
+    font-size: var(--fs-xs);
+    color: var(--ink-hint);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .metric-card-val {
+    font-size: var(--fs-h2);
+    font-weight: 700;
+    color: var(--ink);
+    margin: 4px 0 2px 0;
+  }
+  .metric-card-sub {
+    font-size: var(--fs-xs);
+    color: var(--ink-2);
+  }
+
+  /* --- Static Process Flowchart (No 3D) --- */
+  .flowchart-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: var(--s-3);
+    margin: var(--s-4) 0;
+  }
+  .flow-step-card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-top: 3px solid var(--accent);
+    border-radius: var(--r-md);
+    padding: var(--s-4);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-2);
+  }
+  .flow-step-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--r-pill);
+    background: var(--accent);
+    color: #ffffff;
+    font-size: var(--fs-xs);
+    font-weight: 700;
+  }
+  .flow-step-title { font-size: var(--fs-sm); font-weight: 700; color: var(--ink); }
+  .flow-step-desc { font-size: var(--fs-xs); color: var(--ink-2); line-height: 1.45; }
+
+  .principle-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--s-3);
+    margin-top: var(--s-4);
+  }
+  .principle-box {
+    background: var(--surface-sunken);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    padding: var(--s-4);
+  }
+  .principle-box-title {
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    color: var(--ink-hint);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: var(--s-1);
+  }
+  .principle-box-text { font-size: var(--fs-sm); color: var(--ink); line-height: 1.45; }
+
+  /* --- Filter Bar & Badges --- */
+  .table-filter-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s-3);
+    margin-bottom: var(--s-3);
+  }
+  .table-search-input {
+    min-width: 240px;
+    padding: var(--s-2) var(--s-3);
+    font-size: var(--fs-sm);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    color: var(--ink);
+  }
+  .table-search-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-tint);
+  }
+  .badge-verified { background: #e6f5e6; color: var(--risk-low-ink); border-color: #c0e6c0; }
+  .badge-warn { background: var(--risk-medium-tint); color: var(--risk-medium-ink); border-color: #f7dfa4; }
+  .badge-crit { background: var(--risk-critical-tint); color: var(--risk-critical-ink); border-color: #f5c4c4; }
+
+  /* --- Maintenance & Safety --- */
+  .maint-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: var(--s-3);
+    margin-bottom: var(--s-5);
+  }
+  .maint-card {
+    background: var(--surface-sunken);
+    border: 1px solid var(--hairline);
+    border-left: 3px solid var(--accent);
+    border-radius: var(--r-md);
+    padding: var(--s-4);
+  }
+  .maint-interval { font-size: var(--fs-sm); font-weight: 700; color: var(--accent-ink); margin-bottom: var(--s-1); }
+  .maint-actions { font-size: var(--fs-xs); color: var(--ink); line-height: 1.5; }
+
+  .safety-banner {
+    background: #fff8f5;
+    border: 1px solid var(--risk-high);
+    border-left: 4px solid var(--risk-high);
+    border-radius: var(--r-md);
+    padding: var(--s-5);
+  }
+  .safety-title {
+    font-size: var(--fs-body);
+    font-weight: 700;
+    color: var(--risk-high-ink);
+    margin-bottom: var(--s-3);
+  }
+  .safety-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--s-3);
+  }
+  .safety-item {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-sm);
+    padding: var(--s-3);
+  }
+  .safety-item-title { font-size: var(--fs-xs); font-weight: 700; color: var(--ink); margin-bottom: 2px; }
+  .safety-item-desc { font-size: var(--fs-xs); color: var(--ink-2); line-height: 1.4; }
+  .safety-disclaimer { font-size: 11px; color: var(--ink-hint); margin-top: var(--s-3); }
+
+  /* --- ML & Datasets --- */
+  .ml-banner {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap: var(--s-5);
+    background: var(--surface-sunken);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    padding: var(--s-5);
+    margin-bottom: var(--s-5);
+  }
+  @media (max-width: 800px) { .ml-banner { grid-template-columns: 1fr; } }
+
+  .dataset-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: var(--s-3);
+    margin-bottom: var(--s-5);
+  }
+  .dataset-card {
+    background: var(--surface-sunken);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    padding: var(--s-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--s-1);
+  }
+
+  .analyze-cta-card {
+    background: linear-gradient(135deg, var(--accent-tint) 0%, #e6effa 100%);
+    border: 1px solid var(--accent);
+    border-radius: var(--r-md);
+    padding: var(--s-5);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--s-4);
+    margin-top: var(--s-4);
+  }
+
+  /* --- Lightbox Modal --- */
+  .lightbox-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 11, 11, 0.85);
+    z-index: 1000;
+    align-items: center;
+    justify-content: center;
+    padding: var(--s-6);
+    backdrop-filter: blur(4px);
+  }
+  .lightbox-modal.is-open { display: flex; }
+  .lightbox-content {
+    position: relative;
+    max-width: 90vw;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .lightbox-img {
+    max-width: 85vw;
+    max-height: 80vh;
+    object-fit: contain;
+    background: #ffffff;
+    padding: var(--s-3);
+    border-radius: var(--r-md);
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  }
+  .lightbox-caption { color: #ffffff; font-size: var(--fs-sm); text-align: center; margin-top: var(--s-3); max-width: 650px; }
+  .lightbox-close { position: absolute; top: -40px; right: 0; background: none; border: none; color: #ffffff; font-size: 28px; cursor: pointer; }
+
+  @media print {
+    .subnav-sticky, .profile-topbar, .photo-zoom-hint, #site-topbar, #site-footer { display: none !important; }
+    .profile-section, .hero-card { break-inside: avoid; box-shadow: none !important; }
+  }
 </style>
 </head>
 <body data-page="profile">
   <header id="site-topbar"></header>
+
   <main class="main" id="main">
-    <div id="content">Loading...</div>
+    <div id="content">
+      <div style="padding: var(--s-12) 0; text-align: center; color: var(--ink-hint);">
+        Loading machine technical profile...
+      </div>
+    </div>
   </main>
+
   <footer id="site-footer"></footer>
+
+  <div id="profile-lightbox" class="lightbox-modal" role="dialog" aria-modal="true" aria-label="Enlarged Machine Photo">
+    <div class="lightbox-content">
+      <button class="lightbox-close" id="lightbox-close-btn" aria-label="Close modal">&times;</button>
+      <img id="lightbox-img" class="lightbox-img" src="" alt="Enlarged machine photograph">
+      <div id="lightbox-caption" class="lightbox-caption"></div>
+    </div>
+  </div>
+
 <script type="module">
 import './js/app.js';
 import { getMachineById } from './js/api.js';
 import { el, mount, clear, params } from './js/util/dom.js';
 
+function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 async function init() {
   const container = document.getElementById('content');
   const id = params().id;
   if (!id) {
-    container.textContent = 'No machine ID provided.';
+    container.innerHTML = `
+      <div class="card" style="padding: var(--s-8); text-align: center;">
+        <h2 style="color: var(--risk-critical-ink);">No Machine ID Provided</h2>
+        <p style="color: var(--ink-2); margin: var(--s-3) 0 var(--s-5) 0;">Please choose a machine from the SENTINEL PdM equipment catalog.</p>
+        <a href="index.html" class="btn btn--primary">Browse Equipment Catalog</a>
+      </div>
+    `;
     return;
   }
+
   try {
     const m = await getMachineById(id);
-    clear(container);
-    
-    const header = el('div', { class: 'page-header' }, [
-      el('div', { class: 'page-header__text' }, [
-        el('h1', { class: 'page-header__title' }, m.name),
-        el('div', { class: 'cluster', style: 'margin-top: var(--s-2)' }, [
-          el('span', { class: 'badge' }, m.type_label),
-          el('span', {}, `${m.manufacturer} ${m.model}`)
-        ])
-      ]),
-      el('div', { class: 'cluster' }, [
-        el('a', { class: 'btn btn--secondary', href: `machine.html?id=${m.id}` }, 'View 3D Model'),
-        el('a', { class: 'btn btn--primary', href: `predict.html?id=${m.id}` }, 'Predict Condition')
-      ])
-    ]);
-    
-    const imgSection = el('div', {}, [
-      el('img', { class: 'prof-img', src: m.image || '', onerror: "this.style.display='none'" }),
-      el('div', { class: 'card' }, [
-        el('h3', {}, 'Description'),
-        el('p', { style: 'margin-top: var(--s-2)' }, m.description)
-      ])
-    ]);
-    
-    const specsTable = el('table', { class: 'table' }, [
-      el('tbody', {}, Object.entries(m.specifications || {}).map(([k,v]) => el('tr', {}, [el('th', {}, k), el('td', {}, v)])))
-    ]);
-    
-    const sensorsTable = el('table', { class: 'table' }, [
-      el('thead', {}, [el('tr', {}, [el('th', {}, 'Sensor'), el('th', {}, 'Unit'), el('th', {}, 'Normal Range'), el('th', {}, 'Warning')])]),
-      el('tbody', {}, (m.sensor_schema||[]).map(s => el('tr', {}, [
-        el('td', {}, s.name),
-        el('td', {}, s.unit),
-        el('td', {}, `${s.normal_min} - ${s.normal_max}`),
-        el('td', {}, `${s.warning_min} - ${s.warning_max}`)
-      ])))
-    ]);
-    
-    const compsTable = el('table', { class: 'table' }, [
-      el('thead', {}, [el('tr', {}, [el('th', {}, 'Component'), el('th', {}, 'Function')])]),
-      el('tbody', {}, (m.components||[]).map(c => el('tr', {}, [el('td', {}, c.name), el('td', {}, c.function)])))
-    ]);
-    
-    const infoSection = el('div', {}, [
-      el('div', { class: 'card', style: 'margin-bottom: var(--s-4)' }, [
-        el('h3', {}, 'Specifications'),
-        el('div', { class: 'table-wrap', style: 'margin-top: var(--s-3)' }, [specsTable])
-      ]),
-      el('div', { class: 'card', style: 'margin-bottom: var(--s-4)' }, [
-        el('h3', {}, 'Operating Parameters'),
-        el('div', { class: 'table-wrap', style: 'margin-top: var(--s-3)' }, [sensorsTable])
-      ]),
-      el('div', { class: 'card' }, [
-        el('h3', {}, 'Components'),
-        el('div', { class: 'table-wrap', style: 'margin-top: var(--s-3)' }, [compsTable])
-      ])
-    ]);
-    
-    const grid = el('div', { class: 'profile-grid section' }, [imgSection, infoSection]);
-    
-    mount(container, header);
-    mount(container, grid);
-    
-  } catch(e) {
-    container.textContent = 'Error loading machine profile.';
+    document.title = `${m.name || m.id} — Technical Profile | Sentinel PdM`;
+    renderProfile(container, m);
+    setupLightbox();
+    setupSmoothScroll();
+  } catch (err) {
+    console.error('Failed to load machine profile:', err);
+    container.innerHTML = `
+      <div class="card" style="padding: var(--s-8); text-align: center;">
+        <h2 style="color: var(--risk-critical-ink);">Machine Profile Not Found</h2>
+        <p style="color: var(--ink-2); margin: var(--s-3) 0 var(--s-5) 0;">Could not load record <strong>${escapeHtml(id)}</strong>.</p>
+        <a href="index.html" class="btn btn--secondary">Back to Catalog</a>
+      </div>
+    `;
   }
 }
+
+function renderProfile(root, m) {
+  clear(root);
+  const wrapper = el('div', { class: 'profile-container' });
+
+  // Top Breadcrumbs & Actions
+  const famLabel = m.type_label || m.family || 'Equipment';
+  const topBar = el('div', { class: 'profile-topbar' }, [
+    el('div', { class: 'breadcrumb-nav' }, [
+      el('a', { href: 'index.html' }, 'Equipment Catalog'),
+      el('span', { class: 'breadcrumb-sep' }, '/'),
+      el('span', {}, famLabel),
+      el('span', { class: 'breadcrumb-sep' }, '/'),
+      el('strong', { style: 'color: var(--ink);' }, m.name || m.id)
+    ]),
+    el('div', { style: 'display: flex; gap: var(--s-2); flex-wrap: wrap;' }, [
+      el('a', { class: 'btn btn--primary btn--sm', href: `predict.html?id=${encodeURIComponent(m.id)}` }, '⚡ Analyze This Machine')
+    ])
+  ]);
+  wrapper.appendChild(topBar);
+
+  if (m.is_unknown_machine || m.unknown_notice) {
+    wrapper.appendChild(el('div', { class: 'card section', style: 'border-left: 4px solid var(--risk-medium); background: var(--risk-medium-tint);' }, [
+      el('strong', { style: 'color: var(--risk-medium-ink); display: block; margin-bottom: 4px;' }, 'Unknown / Uncataloged Equipment Record'),
+      el('div', { style: 'font-size: var(--fs-sm); color: var(--ink);' }, m.unknown_notice || 'Exact OEM model data is unavailable; generic exploratory parameters are shown.')
+    ]));
+  }
+
+  // Identity + Real Exact-Model Photograph
+  wrapper.appendChild(renderHeroAndVisual(m));
+
+  // Clean 4-Tab Profile Organizer (eliminates vertical wall-of-text clutter)
+  const overviewPanel = el('div', {}, [renderOverviewAndPrinciple(m), renderTechnicalSpecs(m)]);
+  const componentsPanel = el('div', {}, [renderComponents(m), renderCommonFaults(m)]);
+  const monitoringPanel = el('div', {}, [renderOperatingConditions(m), renderMonitoringAndBaselines(m)]);
+  const mlPanel = el('div', {}, [renderMaintenanceAndSafety(m), renderDatasetsAndML(m), renderReferences(m)]);
+
+  const tabs = [
+    { id: 'overview', label: 'Overview & Specs', panel: overviewPanel },
+    { id: 'components', label: 'Components & Faults', panel: componentsPanel },
+    { id: 'monitoring', label: 'Monitoring & Limits', panel: monitoringPanel },
+    { id: 'maintenance', label: 'Maintenance, ML & Sources', panel: mlPanel }
+  ];
+
+  const tabBar = el('div', { class: 'diag-tabs-bar', role: 'tablist', style: 'margin-bottom: var(--s-4);' });
+  const tabHost = el('div', {});
+  let activeTab = 'overview';
+
+  const switchTab = (tid) => {
+    activeTab = tid;
+    Array.from(tabBar.children).forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === tid)));
+    clear(tabHost);
+    const hit = tabs.find(t => t.id === tid) || tabs[0];
+    tabHost.appendChild(hit.panel);
+  };
+
+  tabs.forEach(t => {
+    tabBar.appendChild(el('button', {
+      type: 'button',
+      class: 'diag-tab-btn',
+      role: 'tab',
+      dataset: { tab: t.id },
+      'aria-selected': String(t.id === activeTab),
+      onclick: () => switchTab(t.id)
+    }, t.label));
+  });
+
+  switchTab(activeTab);
+  wrapper.appendChild(tabBar);
+  wrapper.appendChild(tabHost);
+
+  mount(root, wrapper);
+}
+
+function renderHeroAndVisual(m) {
+  const card = el('div', { class: 'hero-card', id: 'section-identity' });
+  const appList = Array.isArray(m.industry_categories)
+    ? m.industry_categories.join(', ')
+    : (Array.isArray(m.application) ? m.application.join(', ') : 'Industrial Process');
+
+  const imgSrc = m.image || '';
+  const sourceLinkHtml = m.image_source_url
+    ? `<a href="${escapeHtml(m.image_source_url)}" target="_blank" rel="noopener noreferrer" style="color: var(--accent-ink); text-decoration: underline;">View original image source ↗</a>`
+    : 'Local OEM catalog reference';
+
+  card.innerHTML = `
+    <div class="hero-split">
+      <div>
+        <div class="hero-badge-row">
+          <span class="badge badge--accent">${escapeHtml(m.type_label || m.family)}</span>
+          <span class="badge">${escapeHtml(m.record_type || 'Exact Model')}</span>
+          ${m.manufacturer_country ? `<span class="badge">${escapeHtml(m.manufacturer_country)}</span>` : ''}
+        </div>
+        <h1 class="hero-title">${escapeHtml(m.name || m.id)}</h1>
+        <p class="hero-subtitle">${escapeHtml(m.subtype || '')}</p>
+        <p style="font-size: var(--fs-sm); color: var(--ink-2); line-height: 1.55; margin: 0;">${escapeHtml(m.description || '')}</p>
+
+        <div class="meta-grid">
+          <div class="meta-item">
+            <span class="meta-label">Manufacturer</span>
+            <span class="meta-val">${escapeHtml(m.manufacturer || '—')}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Model / Series</span>
+            <span class="meta-val">${escapeHtml(m.model || '—')}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Model ID</span>
+            <span class="meta-val" style="font-family: monospace;">${escapeHtml(m.model_id || m.id)}</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Applications</span>
+            <span class="meta-val">${escapeHtml(appList)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="photo-frame" id="main-photo-frame" title="Click to zoom">
+          <img id="main-photo-img" class="photo-img" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(m.name)}" onerror="this.alt='Image unavailable'; this.style.display='none';">
+          <div class="photo-zoom-hint">Click to enlarge</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  setTimeout(() => {
+    const frame = card.querySelector('#main-photo-frame');
+    const imgEl = card.querySelector('#main-photo-img');
+    if (frame && imgEl) {
+      frame.addEventListener('click', () => {
+        if (imgEl.getAttribute('src')) openLightbox(imgEl.src, m.image_caption || m.name);
+      });
+    }
+  }, 0);
+
+  return card;
+}
+
+function renderStickyNav() {
+  const nav = el('nav', { class: 'subnav-sticky', 'aria-label': 'Profile sections' });
+  const links = [
+    { href: '#section-overview', label: '1. Overview & Principle' },
+    { href: '#section-specs', label: '2. Specifications' },
+    { href: '#section-components', label: '3. Components' },
+    { href: '#section-conditions', label: '4. Operating Limits' },
+    { href: '#section-monitoring', label: '5. Monitoring & Baselines' },
+    { href: '#section-faults', label: '6. Common Faults' },
+    { href: '#section-maint-safety', label: '7. Maintenance & Safety' },
+    { href: '#section-ml', label: '8. ML & Input Readiness' },
+    { href: '#section-refs', label: '9. Sources' }
+  ];
+  links.forEach((l, idx) => {
+    nav.appendChild(el('a', { class: `subnav-link ${idx === 0 ? 'is-active' : ''}`, href: l.href }, l.label));
+  });
+  return nav;
+}
+
+function renderOverviewAndPrinciple(m) {
+  const sec = el('section', { class: 'profile-section', id: 'section-overview' });
+
+  const highlights = Array.isArray(m.key_highlights) ? m.key_highlights : [];
+  const op = m.operating_principle || {};
+
+  sec.innerHTML = `
+    <div class="section-head">
+      <h2 class="section-title">1. Technical Overview &amp; Operating Principle</h2>
+    </div>
+
+    <p style="font-size: var(--fs-body); color: var(--ink); line-height: 1.6; margin: 0 0 var(--s-4) 0;">
+      ${escapeHtml(m.overview_narrative || m.description || '')}
+    </p>
+
+    ${highlights.length ? `
+      <div class="key-metric-strip">
+        ${highlights.map(h => `
+          <div class="metric-card">
+            <div class="metric-card-label">${escapeHtml(h.label)}</div>
+            <div class="metric-card-val">${escapeHtml(h.value)}</div>
+            <div class="metric-card-sub">${escapeHtml(h.sub || '')}</div>
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
+
+    ${op.mechanism ? `
+      <div style="margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--hairline);">
+        <h3 style="font-size: var(--fs-body); font-weight: 700; margin: 0 0 var(--s-2) 0;">How It Operates</h3>
+        <p class="section-desc">${escapeHtml(op.mechanism)}</p>
+
+        <div class="flowchart-container">
+          ${(op.stages || []).map(st => `
+            <div class="flow-step-card">
+              <div style="display: flex; align-items: center; gap: var(--s-2);">
+                <span class="flow-step-num">${st.stage}</span>
+                <span class="flow-step-title">${escapeHtml(st.name)}</span>
+              </div>
+              <div class="flow-step-desc">${escapeHtml(st.desc)}</div>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="principle-grid">
+          <div class="principle-box">
+            <div class="principle-box-title">Primary Input</div>
+            <div class="principle-box-text">${escapeHtml(op.input || '—')}</div>
+          </div>
+          <div class="principle-box">
+            <div class="principle-box-title">Primary Output</div>
+            <div class="principle-box-text">${escapeHtml(op.output || '—')}</div>
+          </div>
+          <div class="principle-box">
+            <div class="principle-box-title">Power Source</div>
+            <div class="principle-box-text">${escapeHtml(op.power_source || '—')}</div>
+          </div>
+        </div>
+      </div>
+    ` : ''}
+  `;
+  return sec;
+}
+
+function renderTechnicalSpecs(m) {
+  const sec = el('section', { class: 'profile-section', id: 'section-specs' });
+  const specs = Array.isArray(m.technical_specifications) ? m.technical_specifications : [];
+
+  sec.innerHTML = `
+    <div class="section-head">
+      <h2 class="section-title">2. Technical Specifications (${escapeHtml(m.model || m.name)})</h2>
+      <span class="badge">${specs.length} Parameters</span>
+    </div>
+
+    <div class="table-filter-bar">
+      <input type="text" class="table-search-input" id="specs-filter-input" placeholder="Filter specifications..." aria-label="Filter specifications">
+      <span style="font-size: var(--fs-xs); color: var(--ink-hint);" id="specs-count-badge">Showing ${specs.length} specifications</span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th style="min-width: 200px;">Specification</th>
+            <th style="min-width: 180px;">Value</th>
+            <th style="min-width: 90px;">Unit</th>
+            <th style="min-width: 180px;">Configuration Scope</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${specs.map(s => `
+            <tr class="spec-row">
+              <td><strong>${escapeHtml(s.parameter)}</strong></td>
+              <td style="font-weight: 600;">${escapeHtml(s.value)}</td>
+              <td><code>${escapeHtml(s.unit || '—')}</code></td>
+              <td><span class="badge">${escapeHtml(s.scope || 'Standard')}</span></td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  setTimeout(() => {
+    const input = sec.querySelector('#specs-filter-input');
+    const rows = sec.querySelectorAll('.spec-row');
+    const badge = sec.querySelector('#specs-count-badge');
+    if (input) {
+      input.addEventListener('input', (e) => {
+        const q = e.target.value.toLowerCase().trim();
+        let count = 0;
+        rows.forEach(r => {
+          const match = r.textContent.toLowerCase().includes(q);
+          r.style.display = match ? '' : 'none';
+          if (match) count++;
+        });
+        if (badge) badge.textContent = `Showing ${count} of ${specs.length} specifications`;
+      });
+    }
+  }, 0);
+
+  return sec;
+}
+
+function renderComponents(m) {
+  const sec = el('section', { class: 'profile-section', id: 'section-components' });
+  const comps = Array.isArray(m.major_components) ? m.major_components : [];
+
+  sec.innerHTML = `
+    <div class="section-head">
+      <h2 class="section-title">3. Major Components &amp; Inspection Focus</h2>
+      <span class="badge">${comps.length} Subsystems</span>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th style="min-width: 160px;">Component</th>
+            <th style="min-width: 190px;">Function</th>
+            <th>Criticality</th>
+            <th style="min-width: 170px;">Monitoring Relevance</th>
+            <th style="min-width: 190px;">Common Failures &amp; Focus</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${comps.map(c => {
+            const critClass = c.importance === 'Critical' ? 'badge badge-crit' : 'badge badge-warn';
+            return `
+              <tr>
+                <td><strong>${escapeHtml(c.name)}</strong></td>
+                <td style="font-size: var(--fs-sm);">${escapeHtml(c.role || '—')}</td>
+                <td><span class="${critClass}">${escapeHtml(c.importance || 'Essential')}</span></td>
+                <td style="font-size: var(--fs-xs); color: var(--ink-2);">${escapeHtml(c.monitoring || '—')}</td>
+                <td style="font-size: var(--fs-xs); color: var(--ink-2);">
+                  <div style="color: var(--risk-critical-ink); margin-bottom: 2px;">${escapeHtml(c.failures || '')}</div>
+                  <div><strong>Focus:</strong> ${escapeHtml(c.focus || '')}</div>
+                </td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+  return sec;
+}
+
+function renderOperatingConditions(m) {
+  const sec = el('section', { class: 'profile-section', id: 'section-conditions' });
+  const conds = Array.isArray(m.operating_conditions) ? m.operating_conditions : [];
+
+  sec.innerHTML = `
+    <div class="section-head">
+      <h2 class="section-title">4. Operating Conditions &amp; Environmental Envelope</h2>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th style="min-width: 180px;">Condition</th>
+            <th style="min-width: 170px;">Limit / Band</th>
+            <th>Basis</th>
+            <th style="min-width: 260px;">Why It Matters</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${conds.map(c => `
+            <tr>
+              <td><strong>${escapeHtml(c.condition)}</strong></td>
+              <td style="font-weight: 600;">${escapeHtml(c.limit)}</td>
+              <td><span class="badge badge--accent">${escapeHtml(c.type || 'Standard')}</span></td>
+              <td style="font-size: var(--fs-xs); color: var(--ink-2); line-height: 1.45;">${escapeHtml(c.significance || '—')}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+  return sec;
+}
+
+function renderMonitoringAndBaselines(m) {
+  const sec = el('section', { class: 'profile-section', id: 'section-monitoring' });
+  const paramsList = Array.isArray(m.condition_monitoring_parameters) ? m.condition_monitoring_parameters : [];
+  const baselines = Array.isArray(m.normal_operation_reference) ? m.normal_operation_reference : [];
+
+  sec.innerHTML = `
+    <div class="section-head">
+      <h2 class="section-title">5. Condition-Monitoring Parameters &amp; Reference Limits</h2>
+      <span class="badge">${paramsList.length} Channels</span>
+    </div>
+
+    <div class="table-filter-bar">
+      <input type="text" class="table-search-input" id="params-filter-input" placeholder="Filter monitoring parameters..." aria-label="Filter parameters">
+      <span style="font-size: var(--fs-xs); color: var(--ink-hint);" id="params-count-badge">Showing ${paramsList.length} parameters</span>
+    </div>
+
+    <div class="table-wrap" style="margin-bottom: var(--s-5);">
+      <table class="table">
+        <thead>
+          <tr>
+            <th style="min-width: 150px;">Parameter</th>
+            <th>Unit</th>
+            <th style="min-width: 170px;">What It Measures</th>
+            <th>Component</th>
+            <th style="min-width: 180px;">Faults Identified</th>
+            <th>Sensor / Method</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${paramsList.map(p => `
+            <tr class="param-row">
+              <td><strong>${escapeHtml(p.name)}</strong></td>
+              <td><code>${escapeHtml(p.unit || '—')}</code></td>
+              <td style="font-size: var(--fs-xs);">${escapeHtml(p.measure || '—')}</td>
+              <td><span class="badge">${escapeHtml(p.comp || 'Core')}</span></td>
+              <td style="font-size: var(--fs-xs); color: var(--risk-critical-ink);">${escapeHtml(p.faults || '—')}</td>
+              <td style="font-size: var(--fs-xs); color: var(--ink-2);">
+                <div>${escapeHtml(p.sensor || '—')}</div>
+                <span class="badge" style="margin-top: 2px;">${escapeHtml(p.cat || 'Direct')}</span>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    ${baselines.length ? `
+      <h3 style="font-size: var(--fs-body); font-weight: 700; margin: 0 0 var(--s-2) 0;">Standard Reference Baselines</h3>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th style="min-width: 170px;">Parameter</th>
+              <th>Normal Band</th>
+              <th>Warning</th>
+              <th>Critical / Trip</th>
+              <th>Reference Standard</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${baselines.map(b => `
+              <tr>
+                <td><strong>${escapeHtml(b.param)}</strong></td>
+                <td><span class="badge badge-verified">${escapeHtml(b.normal)}</span></td>
+                <td><span class="badge badge-warn">${escapeHtml(b.warn)}</span></td>
+                <td><span class="badge badge-crit">${escapeHtml(b.crit)}</span></td>
+                <td style="font-size: var(--fs-xs); color: var(--ink-2);">${escapeHtml(b.source || '—')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    ` : ''}
+  `;
+
+  setTimeout(() => {
+    const input = sec.querySelector('#params-filter-input');
+    const rows = sec.querySelectorAll('.param-row');
+    const badge = sec.querySelector('#params-count-badge');
+    if (input) {
+      input.addEventListener('input', (e) => {
+        const q = e.target.value.toLowerCase().trim();
+        let count = 0;
+        rows.forEach(r => {
+          const match = r.textContent.toLowerCase().includes(q);
+          r.style.display = match ? '' : 'none';
+          if (match) count++;
+        });
+        if (badge) badge.textContent = `Showing ${count} of ${paramsList.length} parameters`;
+      });
+    }
+  }, 0);
+
+  return sec;
+}
+
+function renderCommonFaults(m) {
+  const sec = el('section', { class: 'profile-section', id: 'section-faults' });
+  const faults = Array.isArray(m.common_faults) ? m.common_faults : [];
+
+  sec.innerHTML = `
+    <div class="section-head">
+      <h2 class="section-title">6. Common Faults &amp; Failure Modes (FMEA)</h2>
+      <span class="badge">${faults.length} Failure Modes</span>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th style="min-width: 150px;">Fault Mode</th>
+            <th>Component</th>
+            <th style="min-width: 190px;">Observable Symptoms</th>
+            <th style="min-width: 150px;">Key Parameters</th>
+            <th style="min-width: 190px;">Consequences</th>
+            <th>Severity</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${faults.map(f => {
+            const pillClass = f.severity === 'Critical' ? 'badge badge-crit' : (f.severity === 'High' ? 'badge badge-warn' : 'badge');
+            return `
+              <tr>
+                <td><strong>${escapeHtml(f.name)}</strong></td>
+                <td><span class="badge">${escapeHtml(f.comp || 'Core')}</span></td>
+                <td style="font-size: var(--fs-xs);">${escapeHtml(f.symptoms || '—')}</td>
+                <td style="font-size: var(--fs-xs); color: var(--accent-ink); font-weight: 500;">${escapeHtml(f.params || '—')}</td>
+                <td style="font-size: var(--fs-xs); color: var(--ink-2);">${escapeHtml(f.conseq || '—')}</td>
+                <td><span class="${pillClass}">${escapeHtml(f.severity || 'Medium')}</span></td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+  return sec;
+}
+
+function renderMaintenanceAndSafety(m) {
+  const sec = el('section', { class: 'profile-section', id: 'section-maint-safety' });
+  const maint = Array.isArray(m.maintenance_focus) ? m.maintenance_focus : [];
+  const safety = Array.isArray(m.safety_warnings) ? m.safety_warnings : [];
+
+  sec.innerHTML = `
+    <div class="section-head">
+      <h2 class="section-title">7. Maintenance Focus &amp; Safety Warnings</h2>
+    </div>
+
+    ${maint.length ? `
+      <p class="section-desc">General preventive maintenance &amp; inspection guidance (follow OEM manuals and condition triggers before part replacement):</p>
+      <div class="maint-grid">
+        ${maint.map(item => `
+          <div class="maint-card">
+            <div class="maint-interval">${escapeHtml(item.interval)}</div>
+            <div class="maint-actions">${escapeHtml(item.actions)}</div>
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
+
+    <div class="safety-banner">
+      <div class="safety-title">⚠ Safety &amp; Hazardous Energy Isolation (LOTO)</div>
+      <div class="safety-grid">
+        ${safety.map(s => `
+          <div class="safety-item">
+            <div class="safety-item-title">${escapeHtml(s.title)}</div>
+            <div class="safety-item-desc">${escapeHtml(s.desc)}</div>
+          </div>
+        `).join('')}
+      </div>
+      <div class="safety-disclaimer">
+        Machine information and predictive results are decision-support references. Follow manufacturer documentation, plant procedures, applicable standards, and qualified maintenance personnel.
+      </div>
+    </div>
+  `;
+  return sec;
+}
+
+function renderDatasetsAndML(m) {
+  const sec = el('section', { class: 'profile-section', id: 'section-ml' });
+  const ml = m.ml_coverage || {};
+  const datasets = Array.isArray(m.dataset_coverage) ? m.dataset_coverage : [];
+  const readiness = Array.isArray(m.prediction_readiness) ? m.prediction_readiness : [];
+
+  sec.innerHTML = `
+    <div class="section-head">
+      <h2 class="section-title">8. ML Coverage, Datasets &amp; Prediction Readiness</h2>
+      <span class="badge badge--accent">${escapeHtml(ml.status || 'Screening Active')}</span>
+    </div>
+
+    <div class="ml-banner">
+      <div>
+        <h3 style="font-size: var(--fs-body); font-weight: 700; margin: 0 0 var(--s-2) 0;">${escapeHtml(ml.model || 'Diagnostic Engine')}</h3>
+        <div style="font-size: var(--fs-xs); font-weight: 600; color: var(--ink-hint); margin-bottom: var(--s-1);">Supported Tasks:</div>
+        <div style="display: flex; flex-wrap: wrap; gap: var(--s-1); margin-bottom: var(--s-3);">
+          ${(ml.tasks || []).map(t => `<span class="badge" style="background: var(--surface);">✓ ${escapeHtml(t)}</span>`).join('')}
+        </div>
+        <div style="font-size: var(--fs-xs); font-weight: 600; color: var(--ink-hint); margin-bottom: var(--s-1);">Target Fault Classes:</div>
+        <div style="display: flex; flex-wrap: wrap; gap: var(--s-1);">
+          ${(ml.fault_classes || []).map(fc => `<span class="badge" style="background: var(--surface);">${escapeHtml(fc)}</span>`).join('')}
+        </div>
+      </div>
+
+      <div style="border-left: 1px solid var(--hairline); padding-left: var(--s-4); display: flex; flex-direction: column; gap: var(--s-3);">
+        <div>
+          <div style="font-size: var(--fs-xs); font-weight: 700; color: var(--ink-hint); text-transform: uppercase;">Evaluation &amp; Methodology</div>
+          <div style="font-size: var(--fs-xs); color: var(--ink); margin-top: 4px; line-height: 1.45;">${escapeHtml(ml.validation_note || '')}</div>
+        </div>
+        <div>
+          <div style="font-size: var(--fs-xs); font-weight: 700; color: var(--risk-high-ink); text-transform: uppercase;">Known Limitations</div>
+          <div style="font-size: var(--fs-xs); color: var(--ink-2); margin-top: 4px; line-height: 1.45;">${escapeHtml(ml.limitations || '')}</div>
+        </div>
+      </div>
+    </div>
+
+    ${datasets.length ? `
+      <h3 style="font-size: var(--fs-body); font-weight: 700; margin: 0 0 var(--s-2) 0;">Dataset Coverage</h3>
+      <div class="dataset-grid">
+        ${datasets.map(ds => `
+          <div class="dataset-card">
+            <div style="font-size: var(--fs-sm); font-weight: 700;">${escapeHtml(ds.name)}</div>
+            <div style="font-size: var(--fs-xs); color: var(--ink-hint);">${escapeHtml(ds.org)} &middot; <strong>${escapeHtml(ds.rel)}</strong></div>
+            <div style="font-size: var(--fs-xs); color: var(--ink-2);"><strong>Channels:</strong> ${escapeHtml(ds.channels)}</div>
+          </div>
+        `).join('')}
+      </div>
+    ` : ''}
+  `;
+  return sec;
+}
+
+function renderReferences(m) {
+  const sec = el('section', { class: 'profile-section', id: 'section-refs' });
+  const refs = Array.isArray(m.references) ? m.references : [];
+
+  sec.innerHTML = `
+    <div class="section-head">
+      <h2 class="section-title">9. Sources &amp; Engineering Standards</h2>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th style="min-width: 240px;">Source / Standard</th>
+            <th>Organization</th>
+            <th>Type</th>
+            <th>Link</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${refs.map(r => `
+            <tr>
+              <td><strong>${escapeHtml(r.title)}</strong></td>
+              <td>${escapeHtml(r.org || '—')}</td>
+              <td><span class="badge">${escapeHtml(r.type || 'Reference')}</span></td>
+              <td>
+                <a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="btn btn--secondary btn--sm">
+                  Open ↗
+                </a>
+              </td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+  return sec;
+}
+
+function setupLightbox() {
+  const modal = document.getElementById('profile-lightbox');
+  const closeBtn = document.getElementById('lightbox-close-btn');
+  if (closeBtn && modal) {
+    closeBtn.addEventListener('click', () => modal.classList.remove('is-open'));
+    modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('is-open'); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') modal.classList.remove('is-open'); });
+  }
+}
+
+function openLightbox(src, caption) {
+  const modal = document.getElementById('profile-lightbox');
+  const img = document.getElementById('lightbox-img');
+  const cap = document.getElementById('lightbox-caption');
+  if (modal && img) {
+    img.src = src;
+    if (cap) cap.textContent = caption || '';
+    modal.classList.add('is-open');
+  }
+}
+
+function setupSmoothScroll() {
+  const navLinks = document.querySelectorAll('.subnav-link');
+  navLinks.forEach(link => {
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      const targetEl = document.querySelector(link.getAttribute('href'));
+      if (targetEl) {
+        navLinks.forEach(l => l.classList.remove('is-active'));
+        link.classList.add('is-active');
+        targetEl.scrollIntoView({ behavior: 'smooth' });
+      }
+    });
+  });
+
+  window.addEventListener('scroll', () => {
+    const sections = document.querySelectorAll('.profile-section');
+    const scrollPos = window.scrollY + 120;
+    sections.forEach(sec => {
+      const top = sec.offsetTop;
+      const height = sec.offsetHeight;
+      const id = sec.getAttribute('id');
+      if (scrollPos >= top && scrollPos < top + height) {
+        navLinks.forEach(l => l.classList.toggle('is-active', l.getAttribute('href') === `#${id}`));
+      }
+    });
+  }, { passive: true });
+}
+
 init();
 </script>
 </body>

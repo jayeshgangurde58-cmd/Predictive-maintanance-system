@@ -38,8 +38,8 @@ export async function profileDataset(input) {
 
   if (input && input.demo) {
     isDemo = true;
-    name = `demo-equipment-${demoSize || 1000}.csv`;
-    const res = await fetch('./assets/data/demo-equipment-1000.csv');
+    name = `fleet-telemetry-${demoSize || 1000}.csv`;
+    const res = await fetch('./assets/data/fleet-telemetry-1000.csv');
     if (!res.ok) throw new Error('Could not load the demo dataset.');
     text = await res.text();
     
@@ -178,7 +178,7 @@ export async function getExplanation(id) {
   const res = await fetch('/api/explain', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ values: activeRecord.features })
+    body: JSON.stringify({ values: activeRecord.features || activeRecord.values })
   });
   
   if (!res.ok) throw new Error("Explanation failed");
@@ -204,7 +204,7 @@ export async function getModelPerformance() {
     const res = await fetch('/api/model-info');
     if (res.ok) {
       const metrics = await res.json();
-      return { models: metrics.models, selection: { selected: metrics.selected_model } };
+      return { models: metrics.models, selection: { selected: metrics.selected_model }, fleetMetrics: metrics.fleet_metrics || null, familyMetrics: metrics.family_metrics || null };
     }
     throw new Error("Could not fetch model metrics");
   } catch (e) {
@@ -255,6 +255,25 @@ export async function predictCondition(machineId, values) {
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error || 'Prediction failed');
+  }
+  return res.json();
+}
+
+// Ask the Prediction & Platform Assistant Chatbot
+export async function askPredictionAssistant(machineId, question, prediction, fleetSummary = null) {
+  const res = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      machine_id: machineId || '',
+      question,
+      prediction: prediction || null,
+      fleet_summary: fleetSummary || null,
+    })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Assistant request failed');
   }
   return res.json();
 }

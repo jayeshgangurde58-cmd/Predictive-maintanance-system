@@ -1,119 +1,95 @@
-# ML-Based Predictive Maintenance Platform
+# SENTINEL PdM — Predictive Maintenance Platform
 
-## Overview
-A machine-learning predictive maintenance application that detects equipment failure risk from telemetry data. Uses traditional ML (scikit-learn + XGBoost) with TreeSHAP explanations, interactive 3D equipment visualization, and engineering-grade diagnostics.
+Industrial equipment condition monitoring, fault diagnosis, and Remaining Useful Life (RUL) analytics platform covering **40 OEM industrial machine models** across **8 equipment families**, combining machine-specific multi-parameter telemetry (**11–13 parameters per model**) calibrated against **UCI AI4I 2020**, **UCI MetroPT-3 (ID 791)**, and **Kaggle / Mendeley / Hugging Face** benchmarks with supervised ML, **TreeSHAP** explainability, interactive **Ask AI** Q&A, and explicit **Unknown Machine / OOD** screening.
 
-Product story: Telemetry → Predict → Explain → Localize → Recommend → Simulate → Remember
+---
 
-## Features
-- CSV upload with validation (max 1,000 records per analysis)
-- Automated ML pipeline: Logistic Regression, Random Forest, Gradient Boosting, XGBoost
-- Dynamic model selection by PR-AUC (currently selects: Gradient Boosting)
-- Per-record Failure Risk Scoring (operational, not calibrated probability)
-- TreeSHAP-based model explanations
-- Engineering interpretation → physical inspection area mapping
-- Interactive 3D conceptual equipment visualization (Three.js)
-- Scenario simulation (what-if analysis)
-- Analysis history (localStorage, optional Firebase/Firestore)
+## Project Architecture (4-Member Team Ownership)
 
-## Architecture
+The codebase is organized into four self-contained top-level modules so each team member can own, present, and maintain one core subsystem:
+
+| Module | Owner | Scope & Responsibilities | Key Files |
+|---|---|---|---|
+| **`frontend/`** | Member 1 | Web UI, industrial telemetry profiler, SVG diagnostic visualizations (gauges, bullet operating-band plots, TreeSHAP diverging charts), machine profile pages, and floating AI assistant widget | `index.html`, `profile.html`, `predict.html`, `upload.html`, `analysis.html`, `results.html`, `machine.html`, `model-performance.html`, `history.html`, `js/`, `css/`, `assets/` |
+| **`backend/`** | Member 2 | Flask REST API (`server.py`), physics + ML diagnostic engines (`engines/`), `UnknownMachineEngine` & OOD handling, grounded `chat_assistant.py`, MetroPT-3 / CSV ingestion, and `pytest` suite | `server.py`, `chat_assistant.py`, `engines/*.py`, `tests/test_api.py`, `tests/test_diagnostics.py`, `requirements.txt` |
+| **`ml_pipeline/`** | Member 3 | Dataset acquisition, preprocessing pipelines, AI4I 2020 4-model comparison, 13-feature Fleet 4-model benchmark + RUL regressor, and per-family ML classifiers + RUL regressors across all 8 equipment families | `fetch_dataset.py`, `train_ai4i_models.py`, `train_fleet_models.py`, `train_family_models.py`, `data/ai4i2020.csv`, `artifacts/*.joblib`, `artifacts/*.json` |
+| **`equipment_data/`** | Member 4 | Curated 40-model OEM catalog builder (`8 families × 5 real models`), verified specs, safety/maintenance knowledge base, fault references, and catalog integrity validation | `build_catalog.py`, `equipment_knowledge.py`, `validate_equipment_data.py`, `catalog/machines.json`, `reference/fault_modes_reference.json` |
+
+---
+
+## Folder Tree
+
+```text
+Predictive Maintenance Platform/
+├── frontend/                      # [Member 1] UI, Charts, Chatbot & Static Assets
+│   ├── *.html                     # 9 application views (Catalog, Profile, Predict, Bulk Upload, Results, Diagnostic, Models, History)
+│   ├── css/                       # Design system & responsive styles
+│   ├── js/                        # API client, interactive SVG charts, telemetry CSV profiler, floating AI chatbot, store
+│   └── assets/
+│       ├── config/                # machine-profiles.json
+│       ├── data/                  # fleet-telemetry-1000.csv (13-feature bulk benchmark dataset)
+│       └── images/machines/       # 40 verified OEM machine photographs
+│
+├── backend/                       # [Member 2] Flask API, Diagnostic Engines & Chatbot
+│   ├── server.py                  # REST API, MetroPT-3 & unknown CSV ingestion (:5000)
+│   ├── chat_assistant.py          # Grounded Q&A & live what-if simulation assistant
+│   ├── engines/                   # base, pump, motor, compressor, gearbox, cnc, and unknown engines
+│   ├── tests/                     # pytest API & diagnostic engine suite
+│   └── requirements.txt           # Python dependencies
+│
+├── ml_pipeline/                   # [Member 3] Training & Evaluation Pipeline
+│   ├── fetch_dataset.py           # UCI AI4I 2020 dataset downloader
+│   ├── train_ai4i_models.py       # 4-model AI4I pipeline (selected by PR-AUC)
+│   ├── train_fleet_models.py      # 13-feature 4-model fleet benchmark + RUL regressor
+│   ├── train_family_models.py     # Per-family XGBoost/GB/RF classifier + RUL regressor across all 8 families
+│   ├── data/                      # ai4i2020.csv
+│   └── artifacts/                 # *.joblib models, preprocessors & evaluation metrics JSON
+│
+├── equipment_data/                # [Member 4] OEM Catalog & Engineering Knowledge
+│   ├── build_catalog.py           # Builds 40 real OEM machine schemas (11–13 params) & specs
+│   ├── equipment_knowledge.py     # Operating principles, faults, limits, ML coverage & sources
+│   ├── validate_equipment_data.py # Automated integrity verifier for all 40 profiles
+│   ├── catalog/machines.json      # Compiled catalog consumed by backend & frontend
+│   └── reference/                 # fault_modes_reference.json
+│
+├── start.bat                      # Windows one-click setup & launch
+└── start.sh                       # Linux/macOS setup & launch
 ```
-backend/
-  server.py          — Flask REST API
-  prepare_ml.py      — ML training pipeline
-  ml_artifacts/      — Trained models, preprocessor, metrics
-  data/              — AI4I 2020 dataset (training)
-frontend/
-  index.html         — Home page
-  upload.html        — Dataset upload + validation
-  analysis.html      — Pipeline progress
-  results.html       — Results dashboard
-  machine.html       — Diagnostics + 3D viewer
-  model-performance.html — Model comparison
-  history.html       — Analysis history
-  js/                — Application JavaScript
-  css/               — Design system
-  assets/            — Static assets, Three.js, configs
-```
 
-## Prerequisites
-- Python 3.10+ (3.13 tested)
-- pip
+---
 
-## Installation & Running
+## Quick Start
 
-### Quick Start (Windows)
-```
+### Windows
+```bat
 start.bat
 ```
 
-### Quick Start (Linux/Mac)
-```
+### Linux / macOS
+```bash
 chmod +x start.sh
 ./start.sh
 ```
 
-### Manual Setup
-```bash
-cd backend
-python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux: source .venv/bin/activate
-pip install -r requirements.txt
-
-# Train ML models (required once)
-python prepare_ml.py
-
-# Start server
-python server.py
-```
-
-Open http://localhost:5000 in your browser.
-
-## ML Artifacts
-The training pipeline (`prepare_ml.py`) produces:
-- `preprocessor.joblib` — Fitted imputer + scaler (fit on training data only, leakage-safe)
-- `model_*.joblib` — Trained models
-- `selected_model.joblib` — The winning model
-- `metrics.json` — Evaluation metrics and model selection
-
-Model selection is DYNAMIC — the model with the highest PR-AUC wins. If retraining produces different results, the UI automatically reflects the new winner.
-
-## Risk Score Policy
-The Failure Risk Score (0-100) is an operational risk metric, NOT a calibrated probability.
-
-| Level | Score Range | Action |
-|---|---|---|
-| LOW | < 20 | Normal operation |
-| MEDIUM | 20 – 45 | Monitor |
-| HIGH | 45 – 75 | Investigate |
-| CRITICAL | ≥ 75 | Immediate attention |
-
-## Firebase Configuration (Optional)
-Set the environment variable `FIREBASE_CONFIG` with your Firebase web config JSON.
-Without Firebase, history is stored locally in the browser (localStorage).
-
-## Demo Workflow
-1. Open http://localhost:5000
-2. Click 'Try Demo Dataset' or 'Analyze Dataset'
-3. The demo uses a bundled 1,000-record equipment telemetry file
-4. View results → Click 'Diagnose' on any record → See SHAP explanation + 3D viewer + simulation
-
-## Technical Stack
-- **Backend**: Python / Flask
-- **ML**: pandas, NumPy, scikit-learn, XGBoost, SHAP, Joblib
-- **Frontend**: HTML5, CSS3, Vanilla JavaScript (ES modules)
-- **3D**: Three.js
-- **Storage**: localStorage / Firebase Firestore (optional)
-
-## Limitations
-- Maximum 1,000 records per analysis session
-- Training uses the full 10,000-row AI4I dataset
-- 3D model is a conceptual visualization, not CAD-accurate
-- Risk scores are operational thresholds, not calibrated probabilities
-- Traditional ML only — no deep learning
-- No IoT/hardware integration
-- Firebase is optional; without it, history is session-local
+Open `http://localhost:5000` in your browser.
 
 ---
-*Decision support for maintenance planning — not a guaranteed engineering verdict.*
+
+## Verification & Testing
+
+Run automated backend & diagnostic tests:
+```bash
+cd backend
+.\.venv\Scripts\python.exe -m pytest
+```
+
+Validate all 40 machine catalog schemas, photographs, and engineering profiles:
+```bash
+.\.venv\Scripts\python.exe ..\equipment_data\validate_equipment_data.py
+```
+
+---
+
+## Risk Policy & Engineering Disclaimer
+- Failure Risk Scores (`0–100`) map to operational triage bands: **LOW (< 20)**, **MEDIUM (20–45)**, **HIGH (45–75)**, and **CRITICAL (≥ 75)**.
+- Machine information and predictive results are decision-support references. Follow manufacturer documentation, plant procedures, applicable standards, and qualified maintenance personnel.

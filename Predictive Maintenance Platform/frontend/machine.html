@@ -3,102 +3,126 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>3D Diagnostic — Sentinel PdM</title>
+<title>Equipment Diagnostic — Sentinel PdM</title>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/responsive.css">
-<script type="importmap">
-{ "imports": { "three": "./assets/vendor/three/three.module.min.js", "three/addons/": "./assets/vendor/three/addons/" } }
-</script>
 <style>
-  .mach-grid { display: grid; grid-template-columns: 2fr 1fr; gap: var(--s-4); height: 70vh; }
-  @media (max-width: 900px) { .mach-grid { grid-template-columns: 1fr; height: auto; } }
-  .viewer-wrap { background: var(--surface-2); border-radius: var(--radius-md); overflow: hidden; position: relative; min-height: 400px; }
-  .side-panel { display: flex; flex-direction: column; gap: var(--s-4); overflow-y: auto; }
+  .diag-grid { display: grid; grid-template-columns: 1fr 1.65fr; gap: var(--s-6); align-items: start; }
+  @media (max-width: 900px) { .diag-grid { grid-template-columns: 1fr; } }
+  .mach-photo-wrap {
+    background: #ffffff;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    padding: var(--s-3);
+    text-align: center;
+    margin-bottom: var(--s-4);
+  }
+  .mach-photo {
+    width: 100%;
+    max-height: 240px;
+    object-fit: contain;
+    display: block;
+    margin: 0 auto;
+  }
+  .shap-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--s-2) 0;
+    border-bottom: 1px solid var(--hairline);
+    font-size: var(--fs-sm);
+    gap: var(--s-2);
+  }
+  .shap-row:last-child { border-bottom: 0; }
 </style>
 </head>
 <body data-page="machine">
   <header id="site-topbar"></header>
   <main class="main" id="main">
-    <div id="content">Loading...</div>
+    <div id="content">Loading equipment diagnostic report...</div>
   </main>
   <footer id="site-footer"></footer>
 <script type="module">
 import './js/app.js';
-import { getMachineById, getRecord, getMachineProfile, getExplanation, getMachines } from './js/api.js';
+import { getMachineById, getRecord, getExplanation, getMachines } from './js/api.js';
 import { el, mount, clear, params } from './js/util/dom.js';
 import { getLastPrediction } from './js/store.js';
+import { riskArcMeter, riskPill, divergingBars, frameFrom } from './js/charts.js';
+import { mountFloatingChatbot } from './js/chatbot-widget.js';
 
 async function init() {
   const container = document.getElementById('content');
   let id = params().id;
   let recordId = params().recordId;
   let compId = params().component;
-  
+
   if (!id && !recordId) {
-    container.textContent = 'No ID provided.';
+    container.innerHTML = '<div class="card"><h2>No Equipment Selected</h2><p><a href="index.html">Return to Catalog</a></p></div>';
     return;
   }
-  
+
   try {
-    let machine;
+    let machine = null;
     let prediction = null;
-    let shapFactors = null;
-    
-    // Auto-detect if 'id' is a CSV recordId from a stale URL
+    let shapFactors = [];
+
     if (id && !recordId) {
-        // If it's a number, it's definitely a CSV record ID (UDIs are numeric in this dataset)
-        if (!isNaN(id) || String(id).startsWith('UDI') || String(id).startsWith('M-')) {
+      if (!isNaN(id) || String(id).startsWith('UDI') || String(id).startsWith('M-')) {
+        recordId = id;
+        id = null;
+      } else {
+        try {
+          const testRec = getRecord(id);
+          if (testRec && (testRec.features || testRec.values)) {
             recordId = id;
             id = null;
-        } else {
-            try {
-                const testRec = getRecord(id);
-                if (testRec && testRec.features) {
-                    recordId = id;
-                    id = null;
-                }
-            } catch(e) {}
-        }
+          }
+        } catch (e) {}
+      }
     }
-    
+
     if (recordId) {
       const rec = getRecord(recordId);
       if (!rec) {
-          container.innerHTML = `<div style="max-width: 600px; margin: 40px auto; text-align: center; background: var(--surface-2); padding: 40px; border-radius: 8px;">
-            <h2 style="color: var(--risk-critical); margin-bottom: 20px;">Session Expired</h2>
-            <p style="margin-bottom: 20px; line-height: 1.5;">We could not find the data for record <b>${recordId}</b>. Your CSV analysis session has likely expired or you refreshed a temporary page.</p>
-            <a href="upload.html" class="btn btn--primary">Upload CSV Again</a>
-          </div>`;
-          return;
+        container.innerHTML = `<div class="card" style="max-width: 600px; margin: 40px auto; text-align: center; padding: var(--s-8);">
+          <h2 style="color: var(--risk-critical-ink); margin-bottom: var(--s-3);">Session Expired</h2>
+          <p style="margin-bottom: var(--s-4); color: var(--ink-2);">Record <strong>${recordId}</strong> could not be found in the active session.</p>
+          <a href="upload.html" class="btn btn--primary">Upload CSV Again</a>
+        </div>`;
+        return;
       }
-      prediction = rec;
-      
-      const fname = (rec.features.Machine_Family || '').toLowerCase();
-      
-      const allMachines = await getMachines();
-      machine = allMachines.find(m => {
-         return m.name.toLowerCase().includes(fname) || fname.includes(m.type_label.toLowerCase());
-      }) || allMachines.find(m => m.id === 'cnc-001') || allMachines[0];
-      
+      prediction = { ...rec };
+
+      if (rec.isUnknownMachine) {
+        machine = await getMachineById(rec.id || rec.type || 'unknown-machine');
+      } else {
+        const fname = ((rec.features && rec.features.Machine_Family) || (rec.values && rec.values.Machine_Family) || rec.type || '').toLowerCase();
+        const allMachines = await getMachines();
+        machine = allMachines.find(m =>
+          m.name.toLowerCase().includes(fname) ||
+          fname.includes((m.type_label || '').toLowerCase()) ||
+          fname.includes((m.manufacturer || '').toLowerCase())
+        ) || allMachines[0];
+        if (machine && machine.id) {
+          try { machine = await getMachineById(machine.id); } catch (_) {}
+        }
+      }
+
       try {
-          const explainedRec = await getExplanation(recordId);
-          shapFactors = explainedRec.explanation || explainedRec.factors || [];
+        const explainedRec = await getExplanation(recordId);
+        shapFactors = explainedRec.explanation || explainedRec.factors || rec.factors || [];
       } catch (explErr) {
-          console.warn("Explanation failed", explErr);
-          shapFactors = [];
+        shapFactors = rec.factors || [];
       }
-      
-      if (!compId && shapFactors && shapFactors.length > 0) {
-        compId = shapFactors[0].area;
-      }
-      
-      prediction.predicted_failure_mode = rec.failure_type || 'Anomaly';
-      prediction.causes = ['Detected by ML model based on operational data pattern.'];
-      prediction.consequences = ['Potential secondary damage to related assemblies.'];
-      prediction.recommendations = [{ priority: 'high', action: 'Inspect ' + (shapFactors && shapFactors.length ? (shapFactors[0].area_label || shapFactors[0].area) : 'equipment') }];
-      
+
+      if (!compId && rec.inspectionArea) compId = rec.inspectionArea;
+      prediction.predicted_failure_mode = rec.observedFailureMode || rec.interpretation || rec.failure_type || (rec.riskLevel === 'low' ? 'Normal Operation' : 'Anomaly Detected');
+      prediction.causes = prediction.causes || [rec.interpretation ? `Primary driver: ${rec.topFactor} (${rec.interpretation})` : 'Detected from multi-parameter telemetry pattern.'];
+      prediction.consequences = prediction.consequences || (rec.consequence ? [rec.consequence] : ['Unplanned downtime or secondary component wear if unaddressed.']);
+      const recText = (rec.recommendation && rec.recommendation.action) ? rec.recommendation.action : `Inspect ${rec.inspectionAreaLabel || 'primary subsystems'} and verify sensor baselines.`;
+      prediction.recommendations = prediction.recommendations || [{ priority: rec.riskLevel === 'critical' ? 'HIGH' : 'MEDIUM', action: recText }];
     } else {
       machine = await getMachineById(id);
       const last = getLastPrediction();
@@ -106,109 +130,177 @@ async function init() {
         prediction = last;
       }
     }
-    
-    render(container, machine, prediction, compId, false, shapFactors);
-  } catch(err) {
+
+    render(container, machine, prediction, compId, shapFactors, Boolean(recordId));
+  } catch (err) {
     console.error(err);
-    if (err.message === 'Machine not found') {
-        container.innerHTML = `<div style="max-width: 600px; margin: 40px auto; text-align: center; background: var(--surface-2); padding: 40px; border-radius: 8px;">
-            <h2 style="color: var(--risk-critical); margin-bottom: 20px;">Machine Not Found</h2>
-            <p style="margin-bottom: 20px; line-height: 1.5;">The machine profile or record you requested does not exist. If you were viewing a CSV record, your session may have expired.</p>
-            <a href="index.html" class="btn btn--secondary" style="margin-right: 10px;">Go to Catalog</a>
-            <a href="upload.html" class="btn btn--primary">Upload CSV Again</a>
-          </div>`;
-    } else {
-        container.textContent = err.message || 'Failed to load diagnostics.';
-    }
+    container.innerHTML = `<div class="card" style="max-width: 600px; margin: 40px auto; text-align: center; padding: var(--s-8);">
+      <h2 style="color: var(--risk-critical-ink);">Diagnostic Error</h2>
+      <p style="color: var(--ink-2); margin: var(--s-3) 0 var(--s-4) 0;">${err.message || 'Could not load equipment diagnostic report.'}</p>
+      <a href="index.html" class="btn btn--secondary">Back to Catalog</a>
+    </div>`;
   }
 }
 
-function render(container, machine, pred, compId, isOldMode, shapFactors) {
+function render(container, machine, pred, compId, shapFactors, isBulkRecord) {
   clear(container);
-  
+
+  const riskScore = pred ? (pred.risk_score ?? pred.riskScore ?? Math.round((pred.probability || 0) * 100)) : null;
+  const riskLevel = pred ? (pred.risk_level ?? pred.riskLevel ?? 'low') : null;
+  const condText = pred ? (pred.condition_status || pred.conditionStatus) : null;
+  const rulText = pred ? (pred.rul?.remaining_display || (pred.rulHours != null ? `~${Number(pred.rulHours).toLocaleString()} hrs (~${pred.rulDays ?? Math.round(pred.rulHours / 24)} days)` : null)) : null;
+
   const header = el('div', { class: 'page-header' }, [
     el('div', { class: 'page-header__text' }, [
-      el('h1', { class: 'page-header__title' }, machine.name),
-      el('span', { class: 'badge', style: 'margin-top: var(--s-2); display: inline-block;' }, machine.type_label)
+      el('div', { class: 'cluster', style: 'margin-bottom: var(--s-1);' }, [
+        el('span', { class: 'badge badge--accent' }, machine.type_label || machine.family),
+        riskLevel ? riskPill(riskLevel) : null
+      ]),
+      el('h1', { class: 'page-header__title' }, isBulkRecord ? `${pred.type || machine.name} (${pred.id})` : machine.name)
     ]),
     el('div', { class: 'cluster' }, [
-      isOldMode ? null : el('a', { class: 'btn btn--secondary btn--sm', href: `profile.html?id=${machine.id}` }, 'View Profile'),
-      isOldMode ? null : el('a', { class: 'btn btn--primary btn--sm', href: `predict.html?id=${machine.id}` }, 'Run Prediction')
-    ].filter(Boolean))
+      isBulkRecord ? el('a', { class: 'btn btn--secondary btn--sm', href: 'results.html' }, '← Back to Results') : null,
+      el('a', { class: 'btn btn--secondary btn--sm', href: `profile.html?id=${machine.id}` }, 'View Information'),
+      !isBulkRecord ? el('a', { class: 'btn btn--primary btn--sm', href: `predict.html?id=${machine.id}` }, 'Run Manual Prediction') : null
+    ])
   ]);
-  
-  const viewerWrap = el('div', { class: 'viewer-wrap', id: 'viewer-3d' });
-  const sidePanel = el('div', { class: 'side-panel' });
-  
-  if (pred) {
-    const causesHtml = (pred.causes && pred.causes.length) ? 
-      el('div', { style: 'margin-top: var(--s-3);' }, [ el('h4', {}, 'Causes'), el('ul', { style: 'padding-left: var(--s-4); margin-top: 4px;' }, pred.causes.map(c => el('li', {}, c))) ]) : null;
-      
-    const risksHtml = (pred.consequences && pred.consequences.length) ? 
-      el('div', { style: 'margin-top: var(--s-3);' }, [ el('h4', {}, 'Risks / Consequences'), el('ul', { style: 'padding-left: var(--s-4); margin-top: 4px;' }, pred.consequences.map(c => el('li', {}, c))) ]) : null;
-      
-    const diagCard = el('div', { class: 'card', style: 'border-left: 4px solid var(--risk-critical);' }, [
-      el('h3', {}, 'Diagnostic Summary'),
-      el('div', { style: 'margin: var(--s-2) 0; font-size: 1.1em;' }, [
-        el('span', { style: 'font-weight: bold;' }, 'Detected Issue: '),
-        el('span', { style: 'color: var(--risk-critical); font-weight: bold;' }, pred.predicted_failure_mode || 'Anomaly Detected')
-      ]),
-      causesHtml,
-      risksHtml,
-      
-      (shapFactors && shapFactors.length > 0) ? el('div', { style: 'margin-top: var(--s-4);' }, [
-        el('h4', {}, 'ML Feature Contributions (SHAP)'),
-        el('div', { style: 'margin-top: var(--s-2); background: var(--surface-2); padding: var(--s-2); border-radius: var(--r-sm);' }, 
-          shapFactors.map(f => el('div', { style: 'display: flex; justify-content: space-between; margin-bottom: 4px; border-bottom: 1px solid var(--surface-3); padding-bottom: 4px;' }, [
-            el('span', {}, f.feature),
-            el('span', { style: `color: ${f.direction === 'raises' ? 'var(--risk-critical)' : 'var(--risk-low)'}; font-weight: bold;` }, `${f.direction === 'raises' ? '+' : ''}${f.contribution.toFixed(3)}`)
-          ]))
-        )
-      ]) : null,
 
-      el('div', { style: 'margin-top: var(--s-3); padding: var(--s-3); background: var(--surface-2); border-radius: var(--r-sm);' }, [
-        el('h4', {}, 'Advices & Recommendations'),
-        el('ul', { style: 'padding-left: var(--s-4); margin-top: var(--s-2);' }, 
-          (pred.recommendations||[]).map(r => el('li', { style: 'margin-bottom: var(--s-1)' }, `[${r.priority ? r.priority.toUpperCase() : 'ACTION'}] ${r.action}`))
+  // Left Column: Real Machine Photo, Risk Score Meter, Subsystems Status List
+  const leftCol = el('div', { style: 'display: flex; flex-direction: column; gap: var(--s-4);' });
+
+  const photoCard = el('div', { class: 'card' }, [
+    el('div', { class: 'mach-photo-wrap' }, [
+      el('img', { class: 'mach-photo', src: machine.image || '', alt: machine.name, onerror: "this.style.display='none'" })
+    ]),
+    riskScore != null ? el('div', { style: 'text-align: center; margin-bottom: var(--s-3);' }, [
+      el('div', { style: 'font-size: var(--fs-xs); font-weight: 700; text-transform: uppercase; color: var(--ink-hint); margin-bottom: var(--s-1);' }, 'Failure Risk Score'),
+      riskArcMeter(Math.max(0, Math.min(1, Number(riskScore) / 100)), riskLevel || 'low', 'Predicted Failure Risk (0–100)')
+    ]) : null,
+    condText ? el('div', { style: 'padding: var(--s-3); background: var(--surface-sunken); border-radius: var(--r-sm); margin-bottom: var(--s-2);' }, [
+      el('div', { style: 'font-size: var(--fs-xs); font-weight: 700; color: var(--ink-hint); text-transform: uppercase;' }, 'Current Condition'),
+      el('div', { style: 'font-weight: 700; color: var(--ink); margin-top: 2px;' }, condText)
+    ]) : null,
+    rulText ? el('div', { style: 'padding: var(--s-3); background: var(--surface-sunken); border-radius: var(--r-sm);' }, [
+      el('div', { style: 'font-size: var(--fs-xs); font-weight: 700; color: var(--ink-hint); text-transform: uppercase;' }, 'Est. Remaining Useful Life (RUL)'),
+      el('div', { style: 'font-weight: 700; color: var(--accent-ink); margin-top: 2px;' }, rulText)
+    ]) : null
+  ]);
+  mount(leftCol, photoCard);
+
+  // Subsystem Inspection Checklist (2D structured list replacing 3D highlighting)
+  const comps = machine.components || [];
+  if (comps.length) {
+    const compList = el('div', { class: 'component-list' }, comps.map(c => {
+      const isAffected = compId && (c.id === compId || compId.includes(c.id) || c.id.includes(compId));
+      return el('div', {
+        class: 'component-list__item',
+        'aria-current': isAffected ? 'true' : null,
+        style: isAffected ? 'border-color: var(--risk-high); background: var(--risk-high-tint);' : ''
+      }, [
+        el('div', { class: 'component-list__name' }, [
+          el('strong', {}, c.name),
+          el('div', { style: 'font-size: var(--fs-xs); color: var(--ink-2);' }, c.description || '')
+        ]),
+        isAffected ? el('span', { class: 'badge', style: 'background: var(--risk-critical-tint); color: var(--risk-critical-ink); border-color: #f5c4c4;' }, 'Focus Area') : null
+      ]);
+    }));
+    mount(leftCol, el('div', { class: 'card' }, [
+      el('h3', { style: 'margin-bottom: var(--s-3);' }, 'Subsystem Inspection Map'),
+      compList
+    ]));
+  }
+
+  // Right Column: Diagnostic Summary, Telemetry, SHAP Factors & Recommendations
+  const rightCol = el('div', { style: 'display: flex; flex-direction: column; gap: var(--s-4);' });
+
+  if (pred) {
+    const modeColor = riskLevel === 'critical' ? 'var(--risk-critical-ink)' : riskLevel === 'high' ? 'var(--risk-high-ink)' : riskLevel === 'medium' ? 'var(--risk-medium-ink)' : 'var(--risk-low-ink)';
+    const diagCard = el('div', { class: 'card', style: `border-left: 4px solid ${riskLevel === 'low' ? 'var(--risk-low)' : riskLevel === 'medium' ? 'var(--risk-medium)' : 'var(--risk-critical)'};` }, [
+      el('h3', { style: 'margin-bottom: var(--s-2);' }, 'Diagnostic Summary'),
+      el('div', { style: `font-size: var(--fs-h2); font-weight: 700; color: ${modeColor}; margin-bottom: var(--s-3);` }, pred.predicted_failure_mode || 'Normal Operation'),
+      (pred.causes && pred.causes.length) ? el('div', { style: 'margin-bottom: var(--s-3);' }, [
+        el('h4', { style: 'font-size: var(--fs-xs); text-transform: uppercase; color: var(--ink-hint);' }, 'Root Causes'),
+        el('ul', { style: 'padding-left: var(--s-4); margin-top: 4px; font-size: var(--fs-sm);' }, pred.causes.map(c => el('li', {}, c)))
+      ]) : null,
+      (pred.consequences && pred.consequences.length) ? el('div', { style: 'margin-bottom: var(--s-3);' }, [
+        el('h4', { style: 'font-size: var(--fs-xs); text-transform: uppercase; color: var(--ink-hint);' }, 'Potential Consequences'),
+        el('ul', { style: 'padding-left: var(--s-4); margin-top: 4px; font-size: var(--fs-sm);' }, pred.consequences.map(c => el('li', {}, c)))
+      ]) : null,
+      el('div', { style: 'padding: var(--s-3); background: var(--surface-sunken); border-radius: var(--r-sm);' }, [
+        el('h4', { style: 'font-size: var(--fs-xs); text-transform: uppercase; color: var(--ink-hint); margin-bottom: var(--s-2);' }, 'Recommended Maintenance Actions'),
+        el('ul', { style: 'padding-left: var(--s-4); margin: 0; font-size: var(--fs-sm);' },
+          (pred.recommendations || []).map(r => el('li', { style: 'margin-bottom: 4px;' }, `[${(r.priority || 'ACTION').toUpperCase()}] ${r.action}`))
         )
       ])
     ]);
-    mount(sidePanel, diagCard);
-  }
-  
-  const descCard = el('div', { class: 'card', style: 'margin-top: var(--s-4);' }, [
-    el('h3', {}, 'Machine Overview'),
-    el('p', { style: 'margin-top: var(--s-2); line-height: 1.5; color: var(--text-secondary);' }, machine.description || 'No description available for this model.')
-  ]);
-  mount(sidePanel, descCard);
+    mount(rightCol, diagCard);
 
-  const compCard = el('div', { class: 'card', id: 'comp-card', style: 'display: none;' });
-  mount(sidePanel, compCard);
-  
-  const grid = el('div', { class: 'mach-grid section' }, [viewerWrap, sidePanel]);
-  
+    if (shapFactors && shapFactors.length > 0) {
+      const shapItems = shapFactors.slice(0, 10).map(f => {
+        const isRaise = f.direction === 'raises' || f.direction === 'raises_risk';
+        const mag = typeof f.contribution === 'number' ? Math.abs(f.contribution) : 0;
+        const signed = typeof f.shapValue === 'number' ? f.shapValue : (isRaise ? mag : -mag);
+        const valNote = f.actualValue !== undefined ? ` (${f.actualValue})` : '';
+        return {
+          label: `${(f.label || f.feature).slice(0, 18)}${valNote}`,
+          contribution: signed
+        };
+      });
+      const shapPrim = divergingBars({ items: shapItems, ariaLabel: 'ML TreeSHAP Feature Contributions' });
+      const shapFrame = frameFrom(shapPrim, {
+        title: 'ML Feature Contributions (TreeSHAP)',
+        sub: 'Signed impact of each telemetry feature on predicted risk',
+        shapLegend: true
+      });
+      mount(rightCol, shapFrame);
+    }
+
+    const rawVals = pred.features || pred.values;
+    if (rawVals && Object.keys(rawVals).length > 0) {
+      const valTable = el('table', { class: 'table' }, [
+        el('thead', {}, [el('tr', {}, [el('th', {}, 'Telemetry Parameter'), el('th', {}, 'Observed Value')])]),
+        el('tbody', {}, Object.entries(rawVals).map(([k, v]) => el('tr', {}, [el('td', {}, el('strong', {}, k)), el('td', {}, String(v))])))
+      ]);
+      mount(rightCol, el('div', { class: 'card' }, [
+        el('h3', { style: 'margin-bottom: var(--s-3);' }, 'Recorded Telemetry Snapshot'),
+        el('div', { class: 'table-wrap' }, [valTable])
+      ]));
+    }
+  } else {
+    mount(rightCol, el('div', { class: 'card' }, [
+      el('h3', { style: 'margin-bottom: var(--s-2);' }, 'Machine Overview'),
+      el('p', { style: 'color: var(--ink-2); line-height: 1.55; margin-bottom: var(--s-4);' }, machine.description || ''),
+      el('a', { class: 'btn btn--primary', href: `predict.html?id=${machine.id}` }, 'Run Condition & RUL Prediction')
+    ]));
+  }
+
   mount(container, header);
-  mount(container, grid);
-  
-  import('./js/3d-viewer.js').then(m => {
-    m.initViewer('viewer-3d', {
-      modelUrl: machine.model3d,
-      highlightComponent: compId || null,
-      onComponentClick: (compKey) => {
-        if (!compKey) {
-          compCard.style.display = 'none';
-          return;
-        }
-        const id = typeof compKey === 'string' ? compKey : compKey.id;
-        const c = (machine.components || []).find(x => x.id === id) || { id, name: id, description: 'No description available' };
-        
-        compCard.style.display = 'block';
-        clear(compCard);
-        mount(compCard, el('h3', {}, c.name || 'Component Info'));
-        mount(compCard, el('p', { style: 'margin-top: var(--s-2)' }, c.description || ''));
-      }
-    });
-  });
+  if (pred && (pred.isUnknownMachine || pred.is_unknown_machine || pred.unknownNotice || pred.unknown_notice)) {
+    mount(container, el('div', { class: 'card', style: 'border-left: 4px solid var(--risk-medium); background: var(--risk-medium-tint); margin-bottom: var(--s-4);' }, [
+      el('strong', { style: 'color: var(--risk-medium-ink); display: block; margin-bottom: 4px;' }, 'Unknown / Unverified Equipment Notice'),
+      el('div', { style: 'font-size: var(--fs-sm); color: var(--ink);' }, pred.unknownNotice || pred.unknown_notice || 'Equipment not matched to a verified catalog OEM model.')
+    ]));
+  }
+  if (pred && ((pred.oodWarnings && pred.oodWarnings.length) || (pred.ood_warnings && pred.ood_warnings.length))) {
+    const oodList = pred.oodWarnings || pred.ood_warnings;
+    mount(container, el('div', { class: 'card', style: 'border-left: 4px solid var(--risk-high); background: var(--risk-high-tint); margin-bottom: var(--s-4);' }, [
+      el('strong', { style: 'color: var(--risk-high-ink); display: block; margin-bottom: 4px;' }, 'Out-Of-Distribution Telemetry Warning'),
+      el('div', { style: 'font-size: var(--fs-sm); color: var(--ink);' }, oodList.map(w => typeof w === 'string' ? w : `${w.label}: ${w.reason}`).join(' · '))
+    ]));
+  }
+  mount(container, el('div', { class: 'diag-grid section' }, [leftCol, rightCol]));
+
+  if (pred) {
+    const chatPred = {
+      ...pred,
+      machine_name: pred.type || machine.name,
+      risk_score: riskScore ?? 0,
+      risk_level: riskLevel || 'low',
+      condition_status: condText || 'Assessed',
+      rul: pred.rul || { remaining_display: rulText || 'N/A', remaining_hours: pred.rulHours }
+    };
+    mountFloatingChatbot({ machineId: machine.id, machineName: chatPred.machine_name, prediction: chatPred });
+  }
 }
 
 init();

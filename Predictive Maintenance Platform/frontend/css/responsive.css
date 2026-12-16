@@ -79,8 +79,6 @@
   .hero__lead { font-size: var(--fs-body); }
   .hero__actions .btn { flex: 1 1 auto; }
 
-  .viewer__canvas { height: 260px; }
-
   .toast-region { left: var(--s-3); right: var(--s-3); bottom: var(--s-3); }
   .toast { max-width: none; }
 
@@ -89,7 +87,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   PRINT — light theme prints as-is. Charts become tables; nav and 3D go away.
+   PRINT — light theme prints as-is. Charts become tables; nav goes away.
    -------------------------------------------------------------------------- */
 
 @media print {
@@ -108,7 +106,6 @@
   .skip-link,
   .breadcrumb,
   .page-header__actions,
-  .viewer,
   .chart-toggle,
   .hero__actions { display: none !important; }
 

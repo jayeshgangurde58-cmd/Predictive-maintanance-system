@@ -24,7 +24,8 @@
 import { el, mount, clear } from './util/dom.js';
 import { int } from './util/format.js';
 import { getMode } from './api.js';
-import { getDataset } from './store.js';
+import { getDataset, getCurrentMachine, getLastPrediction, getAnalysis } from './store.js';
+import { mountFloatingChatbot } from './chatbot-widget.js';
 
 /* The primary nav. `page` matches body.dataset.page for active marking. Upload
    is the primary product action and leads the nav; the dashboard/results is NOT
@@ -60,11 +61,11 @@ function wordmark() {
 
 function svgLogo() {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('width', '18'); svg.setAttribute('height', '18');
+  svg.setAttribute('width', '20'); svg.setAttribute('height', '20');
   svg.setAttribute('viewBox', '0 0 18 18'); svg.setAttribute('aria-hidden', 'true');
   svg.innerHTML =
-    '<rect x="1.5" y="1.5" width="15" height="15" rx="3" fill="none" stroke="var(--accent-solid)" stroke-width="1.6"/>' +
-    '<path d="M5 11.5 L7.6 7 L10.2 10 L13 5.5" fill="none" stroke="var(--accent-solid)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>';
+    '<rect x="1.5" y="1.5" width="15" height="15" rx="3.5" fill="rgba(59,130,246,0.18)" stroke="#60a5fa" stroke-width="1.6"/>' +
+    '<path d="M4.5 11.5 L7.5 6.8 L10.3 10.2 L13.5 5.2" fill="none" stroke="#93c5fd" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>';
   return svg;
 }
 
@@ -119,8 +120,8 @@ function buildTopbar(activePage) {
 
 function buildFooter() {
   return el('div', { class: 'footer__inner' }, [
-    el('span', {}, 'Sentinel PdM · machine-adaptive predictive-maintenance framework'),
-    el('span', {}, 'Decision support for maintenance planning — not a guaranteed engineering verdict.'),
+    el('span', {}, 'SENTINEL PdM · Predictive Maintenance Platform'),
+    el('span', {}, 'Advisory engineering tool — follow OEM procedures for safety decisions.')
   ]);
 }
 
@@ -177,7 +178,17 @@ export function toggleTexture() {
 
 /* ── Boot ────────────────────────────────────────────────────────────────── */
 
+function injectTypography() {
+  if (document.getElementById('sentinel-fonts')) return;
+  const link = document.createElement('link');
+  link.id = 'sentinel-fonts';
+  link.rel = 'stylesheet';
+  link.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap';
+  document.head.appendChild(link);
+}
+
 function boot() {
+  injectTypography();
   const page = document.body.dataset.page || '';
 
   const topbarSlot = document.getElementById('site-topbar');
@@ -192,6 +203,32 @@ function boot() {
 
   injectTextureDefs();
   ensureToastRegion();
+
+  // Mount global floating AI Assistant on every page if the page hasn't already mounted a custom prediction widget
+  if (!document.getElementById('sentinel-chatbot-fab')) {
+    const urlId = new URLSearchParams(window.location.search).get('id') || '';
+    const curMachine = getCurrentMachine();
+    const lastPred = getLastPrediction();
+    const fleetAnalysis = getAnalysis();
+    const matchPred = (page === 'predict' && lastPred && (!urlId || lastPred.machine_id === urlId)) ? lastPred : null;
+    const activeMachineId = urlId || curMachine?.id || '';
+    const activeMachineName = curMachine && (!urlId || curMachine.id === urlId) ? curMachine.name : 'SENTINEL PdM';
+    const compactFleet = fleetAnalysis ? {
+      datasetName: fleetAnalysis.datasetName,
+      detectedSchema: fleetAnalysis.detectedSchema,
+      model: fleetAnalysis.model,
+      summary: fleetAnalysis.summary,
+      records: (fleetAnalysis.records || []).slice(0, 15).map((r) => ({
+        id: r.id, type: r.type, riskScore: r.riskScore, riskLevel: r.riskLevel, rulHours: r.rulHours, topFactor: r.topFactor
+      }))
+    } : null;
+    mountFloatingChatbot({
+      machineId: activeMachineId,
+      machineName: activeMachineName,
+      prediction: matchPred,
+      fleetSummary: compactFleet
+    });
+  }
 }
 
 if (document.readyState === 'loading') {

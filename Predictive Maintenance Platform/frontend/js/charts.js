@@ -105,12 +105,12 @@ function attachHover(plotNode, targets) {
 /* ── Horizontal bar chart (categorical or status) ────────────────────────────
    items: [{ label, value, cls, display }]  cls = a mark-* class.
    `max` sets the scale; `unit`/`fmt` control value labels and the table. */
-export function horizontalBars({ items, max, fmt = int, width = 420, labelW = 118,
+export function horizontalBars({ items, max, fmt = int, width = 480, labelW = 132,
   ariaLabel, tableHead = ['Category', 'Value'] }) {
-  const rowH = 30, barH = 14, top = 7;
+  const rowH = 34, barH = 14, top = 8;
   const plotL = labelW;
-  const plotR = width - 44;
-  const plotW = plotR - plotL;
+  const plotR = width - 142;
+  const plotW = Math.max(80, plotR - plotL);
   const scaleMax = max || Math.max(1, ...items.map((d) => d.value));
   const height = items.length * rowH + 30;
   const baseY = top + items.length * rowH - (rowH - barH);
@@ -131,15 +131,21 @@ export function horizontalBars({ items, max, fmt = int, width = 420, labelW = 11
   const hoverTargets = [];
   items.forEach((d, i) => {
     const y = top + i * rowH;
-    const w = Math.max(0, (d.value / scaleMax) * plotW);
-    const cat = svgEl('text', { class: 'chart-cat-label', x: 0, y: y + 10 }); cat.textContent = d.label; svg.appendChild(cat);
-    if (w > 0) svg.appendChild(svgEl('rect', { class: `chart-bar ${d.cls}`, x: plotL, y, width: w, height: barH }));
-    const vl = svgEl('text', { class: 'chart-value-label', x: plotL + w + 6, y: y + 10 });
+    const clamped = Math.max(0, Math.min(scaleMax, Number(d.value) || 0));
+    const w = (clamped / scaleMax) * plotW;
+    const cat = svgEl('text', { class: 'chart-cat-label', x: 0, y: y + 11 }); cat.textContent = d.label; svg.appendChild(cat);
+    // subtle background track so scale fraction is visually obvious
+    svg.appendChild(svgEl('rect', {
+      x: plotL, y, width: plotW, height: barH, rx: 4,
+      fill: 'var(--surface-sunken)'
+    }));
+    if (w > 0) svg.appendChild(svgEl('rect', { class: `chart-bar ${d.cls}`, x: plotL, y, width: Math.max(3, w), height: barH, rx: 4 }));
+    const vl = svgEl('text', { class: 'chart-value-label', x: plotR + 8, y: y + 11 });
     vl.textContent = d.display != null ? d.display : fmt(d.value);
     svg.appendChild(vl);
 
     // full-row transparent hover target
-    const ht = svgEl('rect', { class: 'chart-hover-target', x: plotL, y: y - 2, width: plotW, height: rowH - 4 });
+    const ht = svgEl('rect', { class: 'chart-hover-target', x: 0, y: y - 2, width, height: rowH - 4 });
     svg.appendChild(ht);
     hoverTargets.push({ node: ht, title: d.label, rows: [['Value', d.display != null ? d.display : fmt(d.value)]] });
   });
@@ -158,12 +164,15 @@ export function horizontalBars({ items, max, fmt = int, width = 420, labelW = 11
 /* ── Diverging bar chart (SHAP-style contributions) ──────────────────────────
    items: [{ label, contribution }] where contribution is a signed fraction.
    Colours: by magnitude tier (0.75 / 0.375 thresholds) and sign. */
-export function divergingBars({ items, width = 420, labelW = 96, ariaLabel }) {
-  const rowH = 28, barH = 13, top = 10;
-  const centerX = labelW + (width - labelW - 20) / 2;
-  const halfW = Math.min(centerX - labelW - 6, width - centerX - 46);
+export function divergingBars({ items, width = 640, labelW = 196, ariaLabel }) {
+  const rowH = 26, barH = 12, top = 8;
+  const valPad = 72;
+  const labelGap = 10;
+  const plotArea = width - labelW - labelGap - 12;
+  const centerX = labelW + labelGap + plotArea / 2;
+  const halfW = Math.max(36, (plotArea / 2) - valPad);
   const maxAbs = Math.max(1e-6, ...items.map((d) => Math.abs(d.contribution)));
-  const height = items.length * rowH + 14;
+  const height = items.length * rowH + 12;
 
   const svg = svgEl('svg', {
     class: 'chart-svg', viewBox: `0 0 ${width} ${height}`, role: 'img',
@@ -181,18 +190,20 @@ export function divergingBars({ items, width = 420, labelW = 96, ariaLabel }) {
   items.forEach((d, i) => {
     const y = top + i * rowH;
     const w = Math.abs(d.contribution) / maxAbs * halfW;
-    const lbl = svgEl('text', { class: 'chart-cat-label', x: 0, y: y + 10 }); lbl.textContent = d.label; svg.appendChild(lbl);
+    const rawLbl = String(d.label || '');
+    const shortLbl = rawLbl.length > 24 ? rawLbl.slice(0, 22) + '…' : rawLbl;
+    const lbl = svgEl('text', { class: 'chart-cat-label', x: 0, y: y + 10 }); lbl.textContent = shortLbl; svg.appendChild(lbl);
     const x = d.contribution >= 0 ? centerX : centerX - w;
-    svg.appendChild(svgEl('rect', { class: `chart-bar ${tierClass(d.contribution)}`, x, y, width: Math.max(1, w), height: barH }));
+    svg.appendChild(svgEl('rect', { class: `chart-bar ${tierClass(d.contribution)}`, x, y, width: Math.max(2, w), height: barH, rx: 3 }));
     const disp = pctSignedLocal(d.contribution);
     const vl = svgEl('text', { class: 'chart-value-label', y: y + 10 });
     if (d.contribution >= 0) { vl.setAttribute('x', centerX + w + 6); }
-    else { vl.setAttribute('x', centerX - w - 6); vl.setAttribute('text-anchor', 'end'); }
+    else { vl.setAttribute('x', Math.max(labelW + labelGap + 48, centerX - w - 6)); vl.setAttribute('text-anchor', 'end'); }
     vl.textContent = disp; svg.appendChild(vl);
 
-    const ht = svgEl('rect', { class: 'chart-hover-target', x: labelW, y: y - 2, width: width - labelW, height: rowH - 4 });
+    const ht = svgEl('rect', { class: 'chart-hover-target', x: 0, y: y - 2, width, height: rowH - 2 });
     svg.appendChild(ht);
-    hoverTargets.push({ node: ht, title: d.label, rows: [['Contribution', disp], ['Direction', d.contribution >= 0 ? 'Raises risk' : 'Reduces risk']] });
+    hoverTargets.push({ node: ht, title: rawLbl, rows: [['Contribution', disp], ['Direction', d.contribution >= 0 ? 'Raises risk' : 'Reduces risk']] });
   });
 
   const table = buildTable(['Feature', 'Contribution', 'Direction'],
@@ -295,13 +306,13 @@ const ARC_LEN = Math.PI * 55;
 export function riskArcMeter(probability, level, caption = 'Failure Risk Score') {
   const dash = (Math.max(0, Math.min(1, probability)) * ARC_LEN).toFixed(1);
   const figure = el('div', { class: 'risk-meter__figure' });
-  const svg = svgEl('svg', { width: 150, height: 92, viewBox: '0 0 150 92', 'aria-hidden': 'true' }, [
-    svgEl('path', { class: 'risk-meter__arc-track', d: 'M 20 82 A 55 55 0 1 1 130 82', 'stroke-width': 10 }),
-    svgEl('path', { class: 'risk-meter__arc-value', d: 'M 20 82 A 55 55 0 1 1 130 82', 'stroke-width': 10, 'stroke-dasharray': `${dash} ${(ARC_LEN).toFixed(1)}` }),
+  const svg = svgEl('svg', { width: 164, height: 98, viewBox: '0 0 150 92', 'aria-hidden': 'true' }, [
+    svgEl('path', { class: 'risk-meter__arc-track', d: 'M 20 82 A 55 55 0 1 1 130 82', 'stroke-width': 11, 'stroke-linecap': 'round' }),
+    svgEl('path', { class: 'risk-meter__arc-value', d: 'M 20 82 A 55 55 0 1 1 130 82', 'stroke-width': 11, 'stroke-linecap': 'round', 'stroke-dasharray': `${dash} ${(ARC_LEN).toFixed(1)}` }),
   ]);
   figure.appendChild(svg);
   figure.appendChild(el('div', { class: 'risk-meter__value' }, [
-    el('div', { class: 'risk-meter__pct', html: `${num(probability * 100, 1)}` }),
+    el('div', { class: 'risk-meter__pct', html: `${num(probability * 100, 0)}<span style="font-size:13px;font-weight:500;color:var(--ink-hint);">/100</span>` }),
   ]));
   return el('div', { class: 'risk-meter', dataset: { risk: level } }, [
     figure,
@@ -344,6 +355,128 @@ function pctSignedLocal(fraction) {
   const v = fraction;
   const s = v >= 0 ? '+' : '−';
   return s + Math.abs(v).toFixed(3);
+}
+
+/* ── Telemetry operating-band bullet chart ────────────────────────────────────
+   sensors: [{ label, value, unit, normal_min, normal_max, warning_min, warning_max,
+               critical_min, critical_max, status }]
+   Renders each sensor on a normalized [min..max] horizontal track showing the
+   green normal window, amber warning bands, red critical bands, and a crisp
+   measured-value marker with direct value label and accessible table view. */
+export function telemetryBulletChart({ sensors, width = 620, labelW = 165, ariaLabel = 'Telemetry operating ranges' }) {
+  const rowH = 38, trackH = 12, top = 12;
+  const plotL = labelW;
+  const plotR = width - 118;
+  const plotW = plotR - plotL;
+  const height = sensors.length * rowH + 16;
+
+  const svg = svgEl('svg', {
+    class: 'chart-svg', viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': ariaLabel,
+  });
+
+  const hoverTargets = [];
+  const tableRows = [];
+
+  sensors.forEach((s, i) => {
+    const y = top + i * rowH;
+    const ty = y + 3;
+    const nMin = Number(s.normal_min ?? 0);
+    const nMax = Number(s.normal_max ?? Math.max(100, Number(s.value || 100)));
+    const val = Number(s.value ?? 0);
+
+    const candMin = [nMin, val];
+    const candMax = [nMax, val];
+    if (s.warning_min != null) candMin.push(Number(s.warning_min));
+    if (s.critical_min != null) candMin.push(Number(s.critical_min));
+    if (s.warning_max != null) candMax.push(Number(s.warning_max));
+    if (s.critical_max != null) candMax.push(Number(s.critical_max));
+
+    const span = Math.max(1e-3, Math.max(...candMax) - Math.min(...candMin));
+    const axMin = Math.min(...candMin) - span * 0.06;
+    const axMax = Math.max(...candMax) + span * 0.06;
+    const X = (v) => plotL + Math.max(0, Math.min(1, (v - axMin) / (axMax - axMin))) * plotW;
+
+    const cat = svgEl('text', { class: 'chart-cat-label', x: 0, y: y + 12 });
+    const shortLbl = (s.label || s.sensor || '').length > 23 ? (s.label || s.sensor).slice(0, 21) + '…' : (s.label || s.sensor);
+    cat.textContent = shortLbl;
+    svg.appendChild(cat);
+
+    // Base neutral track
+    svg.appendChild(svgEl('rect', {
+      x: plotL, y: ty, width: plotW, height: trackH, rx: 4,
+      fill: '#e2e8f0', stroke: 'var(--hairline)', 'stroke-width': 0.8
+    }));
+
+    // Left (low-side) Critical & Warning bands only if defined
+    if (s.critical_min != null) {
+      const cx2 = X(Number(s.critical_min));
+      if (cx2 > plotL) svg.appendChild(svgEl('rect', { x: plotL, y: ty, width: cx2 - plotL, height: trackH, rx: 3, fill: '#fecaca' }));
+    }
+    if (s.warning_min != null) {
+      const wx1 = X(s.critical_min != null ? Number(s.critical_min) : axMin);
+      const wx2 = X(Number(s.warning_min));
+      if (wx2 > wx1) svg.appendChild(svgEl('rect', { x: wx1, y: ty, width: wx2 - wx1, height: trackH, fill: '#fde68a' }));
+    }
+
+    // Right (high-side) Critical & Warning bands only if defined
+    if (s.critical_max != null) {
+      const cx1 = X(Number(s.critical_max));
+      if (plotR > cx1) svg.appendChild(svgEl('rect', { x: cx1, y: ty, width: plotR - cx1, height: trackH, rx: 3, fill: '#fecaca' }));
+    }
+    if (s.warning_max != null) {
+      const wx1 = X(Number(s.warning_max));
+      const wx2 = X(s.critical_max != null ? Number(s.critical_max) : axMax);
+      if (wx2 > wx1) svg.appendChild(svgEl('rect', { x: wx1, y: ty, width: wx2 - wx1, height: trackH, fill: '#fde68a' }));
+    }
+
+    // Normal operating band (crisp emerald green) + subtle threshold boundary lines
+    const nx1 = X(nMin), nx2 = X(nMax);
+    if (nx2 > nx1) {
+      svg.appendChild(svgEl('rect', {
+        x: nx1, y: ty, width: Math.max(4, nx2 - nx1), height: trackH, rx: 2, fill: '#86efac'
+      }));
+    }
+
+    // Measured value marker
+    const mx = X(val);
+    const status = s.status || 'normal';
+    const markerColor = status === 'critical' ? '#dc2626' : status === 'warning' ? '#d97706' : '#0284c7';
+    svg.appendChild(svgEl('line', {
+      x1: mx, y1: ty - 4, x2: mx, y2: ty + trackH + 4,
+      stroke: markerColor, 'stroke-width': 2.5, 'stroke-linecap': 'round'
+    }));
+    svg.appendChild(svgEl('circle', {
+      cx: mx, cy: ty + trackH / 2, r: 5, fill: markerColor, stroke: '#ffffff', 'stroke-width': 1.6
+    }));
+
+    // Value label on right
+    const valText = `${num(val, Math.abs(val) < 10 ? 2 : 1)} ${s.unit || ''}`.trim();
+    const vl = svgEl('text', {
+      class: 'chart-value-label', x: plotR + 10, y: y + 12,
+      style: `font-weight: 700; fill: ${status === 'critical' ? 'var(--risk-critical-ink)' : status === 'warning' ? 'var(--risk-medium-ink)' : 'var(--ink)'};`
+    });
+    vl.textContent = valText;
+    svg.appendChild(vl);
+
+    // Hover target
+    const ht = svgEl('rect', { class: 'chart-hover-target', x: 0, y: y - 2, width, height: rowH - 2 });
+    svg.appendChild(ht);
+    const normalBandStr = `${nMin} – ${nMax} ${s.unit || ''}`.trim();
+    hoverTargets.push({
+      node: ht,
+      title: s.label || s.sensor,
+      rows: [
+        ['Measured', valText],
+        ['Normal Band', normalBandStr],
+        ['Status', status.toUpperCase()],
+      ]
+    });
+
+    tableRows.push([s.label || s.sensor, valText, normalBandStr, status.toUpperCase()]);
+  });
+
+  const table = buildTable(['Parameter', 'Measured', 'Normal Band', 'Status'], tableRows);
+  return { svg, table, hoverTargets };
 }
 
 /* Convenience: build a frame from a primitive result and wire its hover. */

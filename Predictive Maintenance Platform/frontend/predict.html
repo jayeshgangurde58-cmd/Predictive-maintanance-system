@@ -3,100 +3,253 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Predict Condition — Sentinel PdM</title>
+<title>Predict Condition &amp; AI Diagnostics — Sentinel PdM</title>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/responsive.css">
 <style>
   .sensor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--s-4); }
-  .sensor-input-wrap { display: flex; flex-direction: column; gap: var(--s-1); }
-  .res-grid { display: grid; grid-template-columns: 1fr 2fr; gap: var(--s-6); }
-  @media (max-width: 800px) { .res-grid { grid-template-columns: 1fr; } }
+  .sensor-input-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--surface-sunken);
+    padding: var(--s-3);
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-md);
+    transition: border-color var(--dur-fast) var(--ease);
+  }
+  .sensor-input-wrap:focus-within { border-color: var(--accent); background: #ffffff; }
+  .sensor-hint { font-size: 11.5px; color: var(--ink-hint); font-family: var(--font-mono); }
+
+  .res-grid { display: grid; grid-template-columns: 1fr 1.65fr; gap: var(--s-6); align-items: start; }
+  @media (max-width: 960px) { .res-grid { grid-template-columns: 1fr; } }
+
+  .summary-kpi-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+    gap: var(--s-4);
+    margin-bottom: var(--s-6);
+  }
+  .kpi-box {
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: var(--r-md);
+    padding: var(--s-4);
+    box-shadow: var(--shadow);
+  }
+  .kpi-label {
+    font-size: var(--fs-xs);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-hint);
+  }
+  .kpi-val {
+    font-size: var(--fs-h2);
+    font-weight: 700;
+    color: var(--ink);
+    margin: 6px 0 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-sub { font-size: var(--fs-xs); color: var(--ink-2); line-height: 1.45; }
+  .rul-bar-track {
+    height: 8px;
+    background: var(--surface-sunken);
+    border-radius: var(--r-pill);
+    overflow: hidden;
+    margin-top: var(--s-2);
+    border: 1px solid var(--hairline);
+  }
+  .rul-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    transition: width 0.35s ease;
+  }
+  .machine-mini-banner {
+    display: flex;
+    align-items: center;
+    gap: var(--s-4);
+    padding: var(--s-4);
+    margin-bottom: var(--s-5);
+    background: var(--surface);
+    border: 1px solid var(--ring);
+    border-radius: var(--r-md);
+    box-shadow: var(--shadow);
+  }
+  .machine-mini-banner img {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+    background: #ffffff;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-sm);
+    padding: 4px;
+    flex: 0 0 auto;
+  }
 </style>
 </head>
 <body data-page="predict">
+  <a class="skip-link" href="#main">Skip to content</a>
   <header id="site-topbar"></header>
   <main class="main" id="main">
-    <div id="content">Loading...</div>
+    <div id="content">Loading machine schema...</div>
   </main>
   <footer id="site-footer"></footer>
+
 <script type="module">
 import './js/app.js';
 import { getMachineById, predictCondition } from './js/api.js';
 import { el, mount, clear, params } from './js/util/dom.js';
 import { setCurrentMachine, setLastPrediction, savePredictionHistory } from './js/store.js';
-import { riskArcMeter, riskPill } from './js/charts.js';
+import { riskArcMeter, riskPill, horizontalBars, divergingBars, telemetryBulletChart, frameFrom, RISK_MARK } from './js/charts.js';
+import { mountFloatingChatbot } from './js/chatbot-widget.js';
 
 let machine = null;
+let lastInputValues = null;
 
 async function init() {
   const container = document.getElementById('content');
   const id = params().id;
   if (!id) {
-    container.textContent = 'No machine ID provided.';
+    container.innerHTML = '<div class="card"><h2>No Machine Selected</h2><p style="margin-top:8px;">Select a machine from the <a href="index.html">Equipment Catalog</a> to run predictive diagnostics.</p></div>';
     return;
   }
   try {
     machine = await getMachineById(id);
     setCurrentMachine(machine);
     renderForm(container);
-  } catch(e) {
-    container.textContent = 'Error loading machine.';
+  } catch (e) {
+    container.textContent = 'Error loading machine: ' + (e.message || e);
   }
 }
 
+function presetValueForSensor(s, mode) {
+  const nMin = Number(s.normal_min ?? 0);
+  const nMax = Number(s.normal_max ?? 100);
+  const mid = (nMin + nMax) / 2;
+  if (mode === 'normal') return Number.isInteger(mid) ? String(mid) : mid.toFixed(2);
+
+  if (mode === 'warning') {
+    if (s.warning_max != null) {
+      const cMax = s.critical_max != null ? Number(s.critical_max) : Number(s.warning_max) * 1.25;
+      const v = Number(s.warning_max) + (cMax - Number(s.warning_max)) * 0.4;
+      return v.toFixed(2);
+    }
+    if (s.warning_min != null) {
+      const cMin = s.critical_min != null ? Number(s.critical_min) : Number(s.warning_min) * 0.7;
+      const v = Number(s.warning_min) - (Number(s.warning_min) - cMin) * 0.45;
+      return v.toFixed(2);
+    }
+  }
+
+  if (mode === 'critical') {
+    if (s.critical_max != null) return (Number(s.critical_max) * 1.12).toFixed(2);
+    if (s.critical_min != null) return (Number(s.critical_min) * 0.75).toFixed(2);
+  }
+  return Number.isInteger(mid) ? String(mid) : mid.toFixed(2);
+}
+
 function renderForm(container) {
+  const prevFab = document.getElementById('sentinel-chatbot-fab');
+  const prevDrawer = document.getElementById('sentinel-chatbot-drawer');
+  if (prevFab) prevFab.remove();
+  if (prevDrawer) prevDrawer.remove();
   clear(container);
-  
+  const sensors = machine.sensor_schema || [];
+
   const header = el('div', { class: 'page-header' }, [
     el('div', { class: 'page-header__text' }, [
-      el('h1', { class: 'page-header__title' }, `Predict Condition: ${machine.name}`)
+      el('div', { class: 'breadcrumb' }, [
+        el('a', { href: 'index.html' }, 'Equipment Catalog'),
+        el('span', { class: 'breadcrumb__sep' }, '/'),
+        el('span', {}, machine.name)
+      ]),
+      el('div', { class: 'cluster', style: 'margin-bottom: var(--s-2);' }, [
+        el('span', { class: 'badge badge--accent' }, machine.type_label || machine.family),
+        el('span', { class: 'badge' }, `${sensors.length} Telemetry Parameters`)
+      ]),
+      el('h1', { class: 'page-header__title' }, machine.name),
+      el('p', { class: 'page-header__sub' }, 'Enter telemetry values or run a preset scenario to evaluate condition and Remaining Useful Life.')
     ]),
-    el('a', { class: 'btn btn--secondary btn--sm', href: `profile.html?id=${machine.id}` }, 'View Profile')
+    el('div', { class: 'cluster' }, [
+      el('a', { class: 'btn btn--secondary btn--sm', href: `profile.html?id=${machine.id}` }, 'View Profile')
+    ])
   ]);
-  
+
+  const miniBanner = el('div', { class: 'machine-mini-banner' }, [
+    el('img', { src: machine.image || '', alt: machine.name, onerror: "this.style.display='none'" }),
+    el('div', {}, [
+      el('div', { style: 'font-weight: 700; font-size: var(--fs-body);' }, `${machine.manufacturer} — ${machine.model}`),
+      el('div', { style: 'font-size: var(--fs-xs); color: var(--ink-hint); margin-top: 2px;' }, machine.type_label || machine.family)
+    ])
+  ]);
+
   const form = el('form', { class: 'card section' });
   const grid = el('div', { class: 'sensor-grid', style: 'margin-bottom: var(--s-5);' });
-  
   const inputs = {};
-  
-  (machine.sensor_schema||[]).forEach(s => {
-    const input = el('input', { 
-      type: 'number', 
-      step: 'any', 
-      required: true, 
-      class: 'input', 
-      placeholder: `Normal: ${s.normal_min} - ${s.normal_max}`
+
+  sensors.forEach(s => {
+    const initial = (lastInputValues && lastInputValues[s.id] != null)
+      ? String(lastInputValues[s.id])
+      : presetValueForSensor(s, 'normal');
+
+    const input = el('input', {
+      type: 'number',
+      step: 'any',
+      required: true,
+      class: 'input',
+      value: initial,
+      placeholder: `${s.normal_min} – ${s.normal_max}`
     });
     inputs[s.id] = input;
-    
+
+    const unitStr = s.unit ? ` (${s.unit})` : '';
+    const warnParts = [];
+    if (s.warning_min != null) warnParts.push(`< ${s.warning_min}`);
+    if (s.warning_max != null) warnParts.push(`> ${s.warning_max}`);
+    const warnStr = warnParts.length ? ` · Warn: ${warnParts.join(' / ')}` : '';
+
     const wrap = el('div', { class: 'sensor-input-wrap' }, [
-      el('label', { style: 'font-weight: 500; font-size: var(--text-sm);' }, `${s.name} (${s.unit})`),
-      input
+      el('label', { style: 'font-weight: 600; font-size: var(--fs-sm); color: var(--ink);' }, `${s.name}${unitStr}`),
+      input,
+      el('span', { class: 'sensor-hint' }, `Normal: ${s.normal_min} – ${s.normal_max}${warnStr}`)
     ]);
     mount(grid, wrap);
   });
-  
-  const btnGroup = el('div', { class: 'cluster' }, [
-    el('button', { type: 'button', class: 'btn btn--secondary', onclick: () => {
-      (machine.sensor_schema||[]).forEach(s => {
-        inputs[s.id].value = ((s.normal_min + s.normal_max) / 2).toFixed(2);
-      });
-    }}, 'Use Normal Values'),
-    el('button', { type: 'reset', class: 'btn btn--outline' }, 'Reset'),
-    el('button', { type: 'submit', class: 'btn btn--primary' }, 'Predict Condition')
+
+  const applyPreset = (mode) => {
+    // For warning/critical presets, elevate the primary 2-3 key mechanical/thermal sensors realistically while keeping others steady
+    sensors.forEach((s, idx) => {
+      if (mode === 'normal') {
+        inputs[s.id].value = presetValueForSensor(s, 'normal');
+      } else {
+        const shouldStress = idx < 2 || (mode === 'critical' && idx === 2);
+        inputs[s.id].value = presetValueForSensor(s, shouldStress ? mode : 'normal');
+      }
+    });
+  };
+
+  const btnGroup = el('div', { class: 'cluster', style: 'justify-content: space-between;' }, [
+    el('div', { class: 'cluster' }, [
+      el('button', { type: 'button', class: 'btn btn--secondary btn--sm', onclick: () => applyPreset('normal') }, 'Fill Normal Baseline'),
+      el('button', { type: 'button', class: 'btn btn--secondary btn--sm', onclick: () => applyPreset('warning') }, 'Simulate Warning Fault'),
+      el('button', { type: 'button', class: 'btn btn--danger btn--sm', onclick: () => applyPreset('critical') }, 'Simulate Critical Fault')
+    ]),
+    el('button', { type: 'submit', class: 'btn btn--primary btn--lg' }, 'Predict Condition & RUL →')
   ]);
-  
+
   form.onsubmit = async (e) => {
     e.preventDefault();
     const vals = {};
     for (const [k, v] of Object.entries(inputs)) {
       vals[k] = parseFloat(v.value);
     }
+    lastInputValues = vals;
     const btn = btnGroup.querySelector('button[type="submit"]');
     btn.disabled = true;
-    btn.textContent = 'Predicting...';
+    btn.textContent = 'Analyzing Telemetry...';
     try {
       const res = await predictCondition(machine.id, vals);
       setLastPrediction(res);
@@ -109,82 +262,346 @@ function renderForm(container) {
         machineType: machine.type,
         riskScore: res.risk_score,
         riskLevel: res.risk_level,
+        rulHours: res.rul?.remaining_hours,
+        conditionStatus: res.condition_status,
         assessmentMethod: res.assessment_method,
         predictedComponent: res.predicted_component?.name,
         predictedFailureMode: res.predicted_failure_mode,
         values: vals
       });
       renderResults(container, res);
-    } catch(err) {
+    } catch (err) {
       alert(err.message);
       btn.disabled = false;
-      btn.textContent = 'Predict Condition';
+      btn.textContent = 'Predict Condition & RUL →';
     }
   };
-  
+
   mount(form, grid);
   mount(form, btnGroup);
-  
   mount(container, header);
+  if (machine.is_unknown_machine || machine.unknown_notice) {
+    mount(container, el('div', { class: 'card section', style: 'border-left: 4px solid var(--risk-medium); background: var(--risk-medium-tint); margin-bottom: var(--s-4);' }, [
+      el('strong', { style: 'color: var(--risk-medium-ink); display: block; margin-bottom: 4px;' }, 'Unknown / Uncataloged Machine Data Notice'),
+      el('div', { style: 'font-size: var(--fs-sm); color: var(--ink);' }, machine.unknown_notice || 'This equipment ID is not registered in the verified 40-model OEM catalog. Generic condition screening applies.')
+    ]));
+  }
+  mount(container, miniBanner);
   mount(container, form);
+}
+
+function buildRiskGuidanceSection(res) {
+  const guidance = res.parameter_risk_guidance || [];
+  if (guidance.length === 0) {
+    return el('div', { class: 'card', style: 'border-left: 4px solid var(--risk-low); background: var(--risk-low-tint);' }, [
+      el('h3', { style: 'color: var(--risk-low-ink); margin-bottom: 4px;' }, 'All Monitored Parameters Within Safe Operating Limits'),
+      el('p', { style: 'font-size: var(--fs-sm); color: var(--ink-2);' }, 'Zero warning or critical threshold breaches were detected. Continue routine preventive maintenance, lubrication checks, and scheduled sensor audits to sustain full overhaul life.')
+    ]);
+  }
+
+  return el('div', { class: 'card' }, [
+    el('div', { class: 'card__head' }, [
+      el('div', {}, [
+        el('h3', { class: 'card__title' }, `Risk Parameter Diagnosis & How to Overcome (${guidance.length} Parameter${guidance.length > 1 ? 's' : ''} Flagged)`),
+        el('div', { style: 'font-size: var(--fs-xs); color: var(--ink-hint); margin-top: 2px;' }, 'Detailed breakdown of which parameter is at risk, why it matters, what machine damage it causes, and concrete recovery steps.')
+      ])
+    ]),
+    el('div', { class: 'risk-guide-list' }, guidance.map(g => {
+      const isCrit = g.status === 'critical';
+      const itemCls = isCrit ? 'risk-guide-item risk-guide-item--critical' : 'risk-guide-item risk-guide-item--warning';
+      return el('div', { class: itemCls }, [
+        el('div', { class: 'risk-guide-item__head' }, [
+          el('div', {}, [
+            el('strong', { style: 'font-size: 15px; color: var(--ink);' }, g.label),
+            el('span', { style: 'margin-left: 8px; font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: ' + (isCrit ? 'var(--risk-critical-ink)' : 'var(--risk-high-ink)') }, `${g.value} ${g.unit}`),
+            el('span', { style: 'margin-left: 8px; font-size: 12px; color: var(--ink-hint);' }, `(OEM Normal: ${g.normal_range})`)
+          ]),
+          el('div', { class: 'cluster' }, [
+            el('span', { class: 'badge' }, `Subsystem: ${g.affected_component_name}`),
+            riskPill(isCrit ? 'critical' : 'high')
+          ])
+        ]),
+        el('div', { class: 'risk-guide-item__cols' }, [
+          el('div', { class: 'risk-guide-box' }, [
+            el('h5', {}, 'Why It Is Risky'),
+            el('p', { style: 'color: var(--ink); margin: 0;' }, g.why_risky)
+          ]),
+          el('div', { class: 'risk-guide-box' }, [
+            el('h5', {}, 'What Causes / Machine Impact'),
+            el('p', { style: 'color: var(--ink); margin: 0;' }, g.machine_causes)
+          ]),
+          el('div', { class: 'risk-guide-box', style: 'grid-column: 1 / -1; background: #ffffff;' }, [
+            el('h5', { style: 'color: var(--accent-ink);' }, 'How to Overcome & Corrective Steps'),
+            el('ol', { style: 'margin: 0; padding-left: 18px; color: var(--ink);' }, (g.how_to_overcome || []).map(step => el('li', { style: 'margin-bottom: 4px; list-style: decimal;' }, step)))
+          ])
+        ])
+      ]);
+    }))
+  ]);
 }
 
 function renderResults(container, res) {
   clear(container);
-  
+  const rul = res.rul || {};
+  const sensors = res.sensor_analysis || [];
+
   const header = el('div', { class: 'page-header' }, [
     el('div', { class: 'page-header__text' }, [
-      el('h1', { class: 'page-header__title' }, `Prediction Results: ${machine.name}`),
-      el('div', { class: 'cluster', style: 'margin-top: var(--s-2)' }, [
-        riskPill(res.risk_level),
-        el('span', { class: 'badge' }, res.assessment_method)
+      el('div', { class: 'breadcrumb' }, [
+        el('a', { href: 'index.html' }, 'Equipment Catalog'),
+        el('span', { class: 'breadcrumb__sep' }, '/'),
+        el('a', { href: `profile.html?id=${machine.id}` }, machine.name),
+        el('span', { class: 'breadcrumb__sep' }, '/'),
+        el('span', {}, 'Diagnostic Report')
+      ]),
+      el('h1', { class: 'page-header__title' }, `Diagnostic Report: ${machine.name}`),
+      el('div', { class: 'cluster', style: 'margin-top: var(--s-2);' }, [
+        riskPill(res.risk_level, { withRisk: true, lg: true }),
+        el('span', { class: 'badge badge--accent' }, res.assessment_label || res.assessment_method),
+        el('span', { class: 'badge' }, `${res.parameters_evaluated || sensors.length} Parameters Evaluated`)
       ])
     ]),
     el('div', { class: 'cluster' }, [
-      el('button', { class: 'btn btn--secondary btn--sm', onclick: () => renderForm(container) }, 'New Prediction'),
-      el('a', { class: 'btn btn--primary btn--sm', href: `machine.html?id=${machine.id}${res.predicted_component ? `&component=${res.predicted_component.id}` : ''}` }, 'View 3D Diagnostic')
+      el('button', { class: 'btn btn--primary btn--sm', onclick: () => renderForm(container) }, 'Edit Inputs / New Prediction'),
+      el('a', { class: 'btn btn--secondary btn--sm', href: `profile.html?id=${machine.id}` }, 'View Full Profile')
     ])
   ]);
-  
-  const meterCard = el('div', { class: 'card', style: 'text-align: center;' }, [
-    el('h3', {}, 'Risk Score'),
-    riskArcMeter(res.risk_score)
+
+  // Top KPI Summary Strip
+  const kpiRow = el('div', { class: 'summary-kpi-row' }, [
+    el('div', { class: 'kpi-box' }, [
+      el('div', { class: 'kpi-label' }, 'Current Condition'),
+      el('div', { class: 'kpi-val', style: `color: ${res.risk_level === 'critical' ? 'var(--risk-critical-ink)' : res.risk_level === 'high' ? 'var(--risk-high-ink)' : res.risk_level === 'medium' ? 'var(--risk-medium-ink)' : 'var(--risk-low-ink)'}` }, res.condition_status || 'Assessed'),
+      el('div', { class: 'kpi-sub' }, res.condition_summary || '')
+    ]),
+    el('div', { class: 'kpi-box' }, [
+      el('div', { class: 'kpi-label' }, 'Estimated Remaining Useful Life (RUL)'),
+      el('div', { class: 'kpi-val', style: 'color: var(--accent-ink);' }, rul.remaining_display || `${rul.remaining_hours ?? '—'} hrs`),
+      el('div', { class: 'kpi-sub' }, `${rul.status || ''} · ${rul.basis || ''}`),
+      rul.service_life_used_pct != null ? el('div', { class: 'rul-bar-track', title: `${rul.service_life_used_pct}% of overhaul horizon elapsed` }, [
+        el('div', { class: 'rul-bar-fill', style: `width: ${Math.min(100, rul.service_life_used_pct)}%; background: ${res.risk_level === 'critical' ? 'var(--risk-critical)' : 'var(--accent)'};` })
+      ]) : null
+    ]),
+    el('div', { class: 'kpi-box' }, [
+      el('div', { class: 'kpi-label' }, 'Asset Health Index'),
+      el('div', { class: 'kpi-val' }, `${res.health_score ?? Math.max(0, 100 - (res.risk_score || 0))}%`),
+      el('div', { class: 'kpi-sub' }, `Overhaul Baseline: ${rul.nominal_overhaul_hours ? rul.nominal_overhaul_hours.toLocaleString() + ' hrs' : 'Standard'}`)
+    ]),
+    el('div', { class: 'kpi-box' }, [
+      el('div', { class: 'kpi-label' }, 'Primary Fault Focus'),
+      el('div', { class: 'kpi-val', style: 'font-size: 16px;' }, res.predicted_failure_mode || 'Normal Operation'),
+      el('div', { class: 'kpi-sub' }, res.predicted_component ? `Subsystem: ${res.predicted_component.name}` : 'All subsystems operating smoothly')
+    ])
   ]);
-  
-  const diagCard = el('div', { class: 'card' }, [
-    el('h3', {}, 'Diagnosis'),
-    el('p', { style: 'margin: var(--s-2) 0; font-size: var(--text-lg); font-weight: bold; color: var(--risk-critical);' }, res.predicted_failure_mode || 'Normal Operation'),
-    res.predicted_component ? el('p', {}, `Affected Component: ${res.predicted_component.name}`) : null,
-    el('div', { style: 'margin-top: var(--s-4);' }, [
-      el('h4', {}, 'Recommendations'),
-      el('ul', { style: 'padding-left: var(--s-4); margin-top: var(--s-2);' }, 
-        (res.recommendations||[]).map(r => el('li', { style: 'margin-bottom: var(--s-1)' }, `[${r.priority.toUpperCase()}] ${r.action}`))
+
+  // Left Column: Risk Meter + RUL Horizon Chart + Summary Diagnosis
+  const riskProb = Math.max(0, Math.min(1, Number(res.risk_score || 0) / 100));
+  const meterCard = el('div', { class: 'card', style: 'text-align: center;' }, [
+    el('h3', { style: 'margin-bottom: var(--s-2);' }, 'Overall Failure Risk'),
+    riskArcMeter(riskProb, res.risk_level || 'low', 'Predicted Failure Risk Score (0–100)')
+  ]);
+
+  const opHrsObj = sensors.find(s => s.sensor === 'operating_hours');
+  const elapsedHrs = opHrsObj ? Number(opHrsObj.value || 0) : Math.round((rul.nominal_overhaul_hours || 20000) * ((rul.service_life_used_pct || 25) / 100));
+  const remHrs = Number(rul.remaining_hours ?? 0);
+  const nomHrs = Number(rul.nominal_overhaul_hours || Math.max(20000, elapsedHrs + remHrs));
+  const rulChart = horizontalBars({
+    items: [
+      { label: 'Est. Remaining Life', value: remHrs, cls: RISK_MARK[res.risk_level] || 'mark-s1', display: `${remHrs.toLocaleString()} hrs (${rul.remaining_days ?? Math.round(remHrs / 24)}d)` },
+      { label: 'Elapsed Runtime', value: elapsedHrs, cls: 'mark-s4', display: `${elapsedHrs.toLocaleString()} hrs` },
+      { label: 'Overhaul Baseline', value: nomHrs, cls: 'mark-s1', display: `${nomHrs.toLocaleString()} hrs` }
+    ],
+    max: Math.max(nomHrs, elapsedHrs + remHrs, 100),
+    labelW: 132,
+    ariaLabel: 'Remaining Useful Life breakdown'
+  });
+  const rulFrame = frameFrom(rulChart, {
+    title: 'Service Life & Overhaul Horizon',
+    sub: `${rul.remaining_shifts ? `~${Math.round(rul.remaining_shifts).toLocaleString()} operating shifts (8h) remaining` : 'Hours comparison'}`
+  });
+
+  const diagCard = el('div', { class: 'card', style: `border-left: 4px solid ${res.risk_level === 'low' ? 'var(--risk-low)' : res.risk_level === 'medium' ? 'var(--risk-medium)' : 'var(--risk-critical)'};` }, [
+    el('h3', {}, 'Root Causes & Maintenance Priority'),
+    el('p', { style: `margin: var(--s-2) 0; font-size: var(--fs-h2); font-weight: 700; color: ${res.risk_level === 'low' ? 'var(--risk-low-ink)' : 'var(--risk-critical-ink)'};` }, res.predicted_failure_mode || 'Normal Operation'),
+    res.predicted_component ? el('p', { style: 'font-size: var(--fs-sm); color: var(--ink-2);' }, [
+      el('strong', {}, 'Affected Subsystem: '),
+      res.predicted_component.name
+    ]) : null,
+    (res.causes && res.causes.length) ? el('div', { style: 'margin-top: var(--s-3);' }, [
+      el('h4', { style: 'font-size: var(--fs-xs); text-transform: uppercase; color: var(--ink-hint);' }, 'Likely Root Causes'),
+      el('ul', { style: 'padding-left: 18px; margin-top: 4px; font-size: var(--fs-sm);' }, res.causes.map(c => el('li', { style: 'list-style: disc; margin-bottom: 3px;' }, c)))
+    ]) : null,
+    (res.consequences && res.consequences.length) ? el('div', { style: 'margin-top: var(--s-3);' }, [
+      el('h4', { style: 'font-size: var(--fs-xs); text-transform: uppercase; color: var(--ink-hint);' }, 'Machine Consequences'),
+      el('ul', { style: 'padding-left: 18px; margin-top: 4px; font-size: var(--fs-sm);' }, res.consequences.map(c => el('li', { style: 'list-style: disc; margin-bottom: 3px;' }, c)))
+    ]) : null,
+    el('div', { style: 'margin-top: var(--s-3); padding: var(--s-3); background: var(--surface-sunken); border-radius: var(--r-sm);' }, [
+      el('h4', { style: 'font-size: var(--fs-xs); text-transform: uppercase; color: var(--ink-hint); margin-bottom: 6px;' }, 'Top Maintenance Actions'),
+      el('ul', { style: 'padding-left: 18px; margin: 0; font-size: var(--fs-sm);' },
+        (res.recommendations || []).map(r => el('li', { style: 'list-style: disc; margin-bottom: var(--s-1);' }, `[${(r.priority || 'INFO').toUpperCase()}] ${r.action}`))
       )
     ])
   ]);
-  
-  const factorsTable = el('table', { class: 'table' }, [
-    el('thead', {}, [el('tr', {}, [el('th', {}, 'Sensor'), el('th', {}, 'Value'), el('th', {}, 'Normal'), el('th', {}, 'Status')])]),
-    el('tbody', {}, (res.sensor_analysis||[]).map(s => el('tr', {}, [
-      el('td', {}, s.label || s.sensor),
-      el('td', {}, `${s.value} ${s.unit}`),
-      el('td', {}, `${s.normal_min} - ${s.normal_max}`),
-      el('td', {}, el('span', { class: 'badge', style: s.status === 'critical' ? 'background: var(--risk-critical); color: #fff;' : s.status === 'warning' ? 'background: var(--risk-high); color: #fff;' : '' }, s.status))
-    ])))
+
+  const execGrid = el('div', { class: 'diag-chart-grid section' }, [
+    el('div', { style: 'display: flex; flex-direction: column; gap: var(--s-4);' }, [meterCard, rulFrame]),
+    diagCard
   ]);
-  
-  const detailCard = el('div', { class: 'card section' }, [
-    el('h3', {}, 'Sensor Analysis'),
+
+  const riskGuides = res.parameter_risk_guidance || [];
+  let bulletFrame = null;
+  let shapFrame = null;
+  let stressFrame = null;
+
+  if (sensors.length > 0) {
+    const bulletPrim = telemetryBulletChart({ sensors, ariaLabel: 'All sensor measurements against operating bands' });
+    bulletFrame = frameFrom(bulletPrim, {
+      title: 'Telemetry Operating-Band Inspection',
+      sub: 'Measured readings mapped against OEM Normal (green), Warning (amber), and Critical (red) limits',
+      legend: [
+        { label: 'Normal Safe Band', color: '#86efac' },
+        { label: 'Warning Zone', color: '#fde68a' },
+        { label: 'Critical Zone', color: '#fecaca' }
+      ],
+      note: 'Hover any parameter bar for exact reference bands, or toggle Table view.'
+    });
+
+    const hasShap = sensors.some(s => typeof s.shapValue === 'number');
+    if (hasShap) {
+      const shapItems = sensors.filter(s => typeof s.shapValue === 'number').map(s => ({
+        label: s.label || s.sensor,
+        contribution: s.shapValue
+      }));
+      const shapPrim = divergingBars({ items: shapItems, ariaLabel: 'ML TreeSHAP Feature Attributions' });
+      shapFrame = frameFrom(shapPrim, {
+        title: 'ML Risk Contribution Breakdown (TreeSHAP)',
+        sub: 'Signed impact of core machine-learning features on failure probability',
+        shapLegend: true
+      });
+    }
+
+    const stressItems = sensors.slice(0, 10).map(s => {
+      const devPct = Math.round(Math.min(1, s.deviation || 0) * 100);
+      const cls = s.status === 'critical' ? 'mark-critical' : s.status === 'warning' ? 'mark-high' : 'mark-low';
+      return {
+        label: (s.label || s.sensor).length > 22 ? (s.label || s.sensor).slice(0, 20) + '…' : (s.label || s.sensor),
+        value: devPct,
+        cls,
+        display: `${devPct}% (${(s.status || 'normal').toUpperCase()})`
+      };
+    });
+    const stressPrim = horizontalBars({
+      items: stressItems,
+      max: 100,
+      labelW: 148,
+      fmt: v => `${Math.round(v)}%`,
+      ariaLabel: 'Parameter stress index',
+      tableHead: ['Parameter', 'Stress Index']
+    });
+    stressFrame = frameFrom(stressPrim, {
+      title: 'Parameter Stress & Threshold Severity',
+      sub: 'Normalized proximity to warning (50%) and critical (100%) engineering limits',
+      legend: [
+        { label: 'Normal', color: 'var(--risk-low)' },
+        { label: 'Warning', color: 'var(--risk-high)' },
+        { label: 'Critical', color: 'var(--risk-critical)' }
+      ]
+    });
+  }
+
+  const factorsTable = el('table', { class: 'table' }, [
+    el('thead', {}, [el('tr', {}, [
+      el('th', {}, 'Parameter'),
+      el('th', {}, 'Measured Value'),
+      el('th', {}, 'Normal Range'),
+      el('th', {}, 'Status')
+    ])]),
+    el('tbody', {}, sensors.map(s => {
+      const badgeStyle = s.status === 'critical'
+        ? 'background: var(--risk-critical-tint); color: var(--risk-critical-ink); border-color: #fecaca;'
+        : s.status === 'warning'
+        ? 'background: var(--risk-medium-tint); color: var(--risk-medium-ink); border-color: #fde68a;'
+        : 'background: var(--risk-low-tint); color: var(--risk-low-ink); border-color: #a7f3d0;';
+      return el('tr', {}, [
+        el('td', {}, el('strong', {}, s.label || s.sensor)),
+        el('td', { style: 'font-family: var(--font-mono); font-size: 13px;' }, `${s.value} ${s.unit || ''}`),
+        el('td', { style: 'font-family: var(--font-mono); font-size: 13px;' }, `${s.normal_min} – ${s.normal_max} ${s.unit || ''}`),
+        el('td', {}, el('span', { class: 'badge', style: badgeStyle }, (s.status || 'normal').toUpperCase()))
+      ]);
+    }))
+  ]);
+
+  const tableCard = el('div', { class: 'card' }, [
+    el('h3', {}, 'Detailed Sensor Readings & Reference Limits'),
     el('div', { class: 'table-wrap', style: 'margin-top: var(--s-3);' }, [factorsTable])
   ]);
-  
-  const grid = el('div', { class: 'res-grid section' }, [
-    el('div', { style: 'display: flex; flex-direction: column; gap: var(--s-4);' }, [meterCard, diagCard]),
-    detailCard
-  ]);
-  
+
+  const tabDefinitions = [
+    {
+      id: 'charts',
+      label: 'Telemetry & TreeSHAP Charts',
+      build: () => el('div', { class: 'diag-chart-grid' }, [bulletFrame, shapFrame || stressFrame].filter(Boolean))
+    },
+    {
+      id: 'guidance',
+      label: riskGuides.length ? `Risk Diagnosis & Recovery (${riskGuides.length})` : 'Risk Diagnosis & Recovery',
+      build: () => buildRiskGuidanceSection(res)
+    },
+    {
+      id: 'table',
+      label: `Stress & Sensor Limits (${sensors.length})`,
+      build: () => el('div', { class: 'diag-chart-grid' }, [stressFrame, tableCard].filter(Boolean))
+    }
+  ];
+
+  let activeTabId = riskGuides.length > 0 ? 'guidance' : 'charts';
+  const tabsBar = el('div', { class: 'diag-tabs-bar', role: 'tablist' });
+  const tabBody = el('div', {});
+
+  const renderTab = (tid) => {
+    activeTabId = tid;
+    Array.from(tabsBar.children).forEach((b) => {
+      b.setAttribute('aria-selected', String(b.dataset.tab === tid));
+    });
+    clear(tabBody);
+    const def = tabDefinitions.find((d) => d.id === tid) || tabDefinitions[0];
+    mount(tabBody, def.build());
+  };
+
+  tabDefinitions.forEach((td) => {
+    const b = el('button', {
+      type: 'button',
+      class: 'diag-tab-btn',
+      role: 'tab',
+      dataset: { tab: td.id },
+      'aria-selected': String(td.id === activeTabId),
+      onclick: () => renderTab(td.id)
+    }, td.label);
+    tabsBar.appendChild(b);
+  });
+
+  renderTab(activeTabId);
+
   mount(container, header);
-  mount(container, grid);
+  if (res.is_unknown_machine || res.unknown_notice) {
+    mount(container, el('div', { class: 'card', style: 'border-left: 4px solid var(--risk-medium); background: var(--risk-medium-tint); margin-bottom: var(--s-4);' }, [
+      el('strong', { style: 'color: var(--risk-medium-ink); display: block; margin-bottom: 4px;' }, 'Unknown Machine Data Warning'),
+      el('div', { style: 'font-size: var(--fs-sm); color: var(--ink);' }, res.unknown_notice || 'This equipment is outside the verified OEM catalog and trained 8-family ML registry.')
+    ]));
+  }
+  if (res.ood_warnings && res.ood_warnings.length > 0) {
+    mount(container, el('div', { class: 'card', style: 'border-left: 4px solid var(--risk-high); background: var(--risk-high-tint); margin-bottom: var(--s-4);' }, [
+      el('strong', { style: 'color: var(--risk-high-ink); display: block; margin-bottom: 4px;' }, `Out-Of-Distribution (OOD) Telemetry Detected (${res.ood_warnings.length} Sensor${res.ood_warnings.length > 1 ? 's' : ''})`),
+      el('ul', { style: 'margin: 0; padding-left: 18px; font-size: var(--fs-sm); color: var(--ink);' },
+        res.ood_warnings.map(w => el('li', { style: 'list-style: disc;' }, `${w.label}: ${w.reason}`))
+      )
+    ]));
+  }
+  mount(container, kpiRow);
+  mount(container, execGrid);
+  mount(container, el('section', { class: 'section' }, [tabsBar, tabBody]));
+
+  mountFloatingChatbot({ machineId: machine.id, machineName: machine.name, prediction: res });
 }
 
 init();
